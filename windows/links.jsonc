@@ -25,6 +25,9 @@
     { "app": "opencode", "source": "opencode", "target": "%USERPROFILE%\\.config\\opencode", "type": "Junction" },
     // psmux (tmux for Windows) reads ~/.psmux.conf before ~/.tmux.conf.
     { "app": "tmux", "source": "tmux\\psmux.conf", "target": "%USERPROFILE%\\.psmux.conf", "type": "SymbolicLink" },
+    // Zellij's own config folder on Windows: it reads ~/.config/zellij only
+    // when HOME is set, which it is not outside the PowerShell profile.
+    { "app": "zellij", "source": "zellij", "target": "%APPDATA%\\Zellij\\config", "type": "Junction" },
     { "app": "vs", "source": "vs\\vsvimrc", "target": "%USERPROFILE%\\.vsvimrc", "type": "SymbolicLink" },
     { "app": "vscode", "source": "vscode\\settings.json", "target": "%APPDATA%\\Code\\User\\settings.json", "type": "SymbolicLink" },
     { "app": "vscode", "source": "vscode\\keybindings.json", "target": "%APPDATA%\\Code\\User\\keybindings.json", "type": "SymbolicLink" },

@@ -1,0 +1,38 @@
+// The slots, as in tmux (build_session in tmux/scripts/mux-lib.sh): every
+// session opens with each tool already running, in the same numbered tabs,
+// so <prefix> 1..5 always reaches the same tool:
+//
+//   1 yazi   2 nvim   3 lazygit   4 agent   5 shell
+//
+// Each tool runs as a command pane rather than being typed into a shell.
+// When it exits the pane stays, with its exit status: Enter runs it again,
+// Esc drops to a shell in the same pane, so quitting a tool keeps its tab
+// and number, as in tmux.
+//
+// Every pane starts in the folder zellij was started from.
+layout {
+    // Every tab, these and the ones opened later (<prefix> c): its panes,
+    // then one status line at the bottom, as tmux's.
+    default_tab_template {
+        children
+        pane size=1 borderless=true {
+            plugin location="compact-bar"
+        }
+    }
+
+    tab name="yazi" {
+        pane command="yazi"
+    }
+    tab name="nvim" {
+        pane command="nvim"
+    }
+    tab name="lazygit" {
+        pane command="lazygit"
+    }
+    tab name="agent" {
+        pane command="opencode"
+    }
+    tab name="shell" focus=true {
+        pane
+    }
+}

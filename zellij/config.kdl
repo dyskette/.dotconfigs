@@ -1,0 +1,154 @@
+// Zellij, built up as a drop-in replacement for tmux (tmux/common.conf).
+// Linux reads it from ~/.config/zellij, Windows from %USERPROFILE%\.config\zellij
+// (both links to this folder). Zellij watches this file and the layouts
+// folder: saved changes apply to running sessions, no reload key needed.
+//
+// What carries over from tmux, so far:
+//   - one prefix, Ctrl a, and nothing else bound outside it: Zellij's own
+//     Ctrl p/t/n/s/o/h/g/q and Alt keys would collide with nvim, the shells
+//     and lazygit, so the preset is cleared and only the prefix is bound
+//   - every session opens on the same five tabs, the slots (layouts/slots.kdl)
+//   - the prefix keys of common.conf, in Zellij's tmux mode
+
+default_layout "slots"
+default_mode "normal"
+
+// tmux keeps going when its client goes away; so does this.
+on_force_close "detach"
+
+// Selecting with the mouse copies, through OSC 52, as tmux's set-clipboard on.
+copy_on_select true
+scroll_buffer_size 50000
+
+show_startup_tips false
+show_release_notes false
+
+keybinds clear-defaults=true {
+    // Shared bindings first: a mode's own binding for the same key wins.
+    shared_except "normal" "locked" {
+        bind "Esc" "Enter" { SwitchToMode "Normal"; }
+    }
+
+    // The prefix alone. Everything else reaches the program in the pane.
+    normal {
+        bind "Ctrl a" { SwitchToMode "Tmux"; }
+    }
+
+    // <prefix> KEY, as in common.conf. Every action ends the prefix, as a
+    // tmux key without -r does.
+    tmux {
+        // send-prefix: Ctrl a (byte 1) to the pane, for readline and nested
+        // multiplexers.
+        bind "Ctrl a" { Write 1; SwitchToMode "Normal"; }
+
+        // Pane navigation, with and without Ctrl.
+        bind "h" "Ctrl h" "Left" { MoveFocus "Left"; SwitchToMode "Normal"; }
+        bind "j" "Ctrl j" "Down" { MoveFocus "Down"; SwitchToMode "Normal"; }
+        bind "k" "Ctrl k" "Up" { MoveFocus "Up"; SwitchToMode "Normal"; }
+        bind "l" "Ctrl l" "Right" { MoveFocus "Right"; SwitchToMode "Normal"; }
+        bind "o" { FocusNextPane; SwitchToMode "Normal"; }
+
+        // Splits open in the focused pane's folder, as tmux's -c
+        // "#{pane_current_path}". tmux's full-width splits (\ and _) have no
+        // Zellij equivalent.
+        bind "|" "%" { NewPane "Right"; SwitchToMode "Normal"; }
+        bind "-" "\"" { NewPane "Down"; SwitchToMode "Normal"; }
+
+        // Resizing. tmux repeats H/J/K/L (-r) without the prefix; here they
+        // enter resize mode, where h/j/k/l keep resizing until Esc.
+        bind "H" { Resize "Increase Left"; SwitchToMode "Resize"; }
+        bind "J" { Resize "Increase Down"; SwitchToMode "Resize"; }
+        bind "K" { Resize "Increase Up"; SwitchToMode "Resize"; }
+        bind "L" { Resize "Increase Right"; SwitchToMode "Resize"; }
+
+        bind "z" { ToggleFocusFullscreen; SwitchToMode "Normal"; }
+        bind "x" { CloseFocus; SwitchToMode "Normal"; }
+
+        // Tabs are tmux's windows. 1-5 are the slots.
+        bind "c" { NewTab; SwitchToMode "Normal"; }
+        bind "," { SwitchToMode "RenameTab"; TabNameInput 0; }
+        bind "n" { GoToNextTab; SwitchToMode "Normal"; }
+        bind "p" { GoToPreviousTab; SwitchToMode "Normal"; }
+        bind "Tab" { ToggleTab; SwitchToMode "Normal"; }
+        bind "<" { MoveTab "Left"; SwitchToMode "Normal"; }
+        bind ">" { MoveTab "Right"; SwitchToMode "Normal"; }
+        bind "1" { GoToTab 1; SwitchToMode "Normal"; }
+        bind "2" { GoToTab 2; SwitchToMode "Normal"; }
+        bind "3" { GoToTab 3; SwitchToMode "Normal"; }
+        bind "4" { GoToTab 4; SwitchToMode "Normal"; }
+        bind "5" { GoToTab 5; SwitchToMode "Normal"; }
+        bind "6" { GoToTab 6; SwitchToMode "Normal"; }
+        bind "7" { GoToTab 7; SwitchToMode "Normal"; }
+        bind "8" { GoToTab 8; SwitchToMode "Normal"; }
+        bind "9" { GoToTab 9; SwitchToMode "Normal"; }
+
+        // Sessions: for now Zellij's own session manager, a plugin running
+        // inside Zellij (nothing is started per keypress). tmux's project
+        // picker comes later.
+        bind "s" {
+            LaunchOrFocusPlugin "session-manager" {
+                floating true
+                move_to_focused_tab true
+            };
+            SwitchToMode "Normal"
+        }
+        bind "d" { Detach; }
+
+        // Copy mode.
+        bind "[" { SwitchToMode "Scroll"; }
+    }
+
+    resize {
+        bind "h" "Left" { Resize "Increase Left"; }
+        bind "j" "Down" { Resize "Increase Down"; }
+        bind "k" "Up" { Resize "Increase Up"; }
+        bind "l" "Right" { Resize "Increase Right"; }
+        bind "H" { Resize "Decrease Left"; }
+        bind "J" { Resize "Decrease Down"; }
+        bind "K" { Resize "Decrease Up"; }
+        bind "L" { Resize "Decrease Right"; }
+    }
+
+    // tmux's copy-mode-vi, as far as Zellij goes: moving and searching. Text
+    // is selected with the mouse (copy_on_select); e opens the scrollback in
+    // $EDITOR, where nvim's own visual mode does the rest.
+    scroll {
+        bind "q" "Ctrl c" { ScrollToBottom; SwitchToMode "Normal"; }
+        bind "j" "Down" { ScrollDown; }
+        bind "k" "Up" { ScrollUp; }
+        bind "Ctrl d" "d" { HalfPageScrollDown; }
+        bind "Ctrl u" "u" { HalfPageScrollUp; }
+        bind "Ctrl f" "PageDown" { PageScrollDown; }
+        bind "Ctrl b" "PageUp" { PageScrollUp; }
+        bind "G" { ScrollToBottom; }
+        bind "[" { ScrollToPreviousPrompt; }
+        bind "]" { ScrollToNextPrompt; }
+        bind "/" "?" { SwitchToMode "EnterSearch"; SearchInput 0; }
+        bind "e" { EditScrollback; SwitchToMode "Normal"; }
+    }
+
+    entersearch {
+        bind "Esc" "Ctrl c" { SwitchToMode "Scroll"; }
+        bind "Enter" { SwitchToMode "Search"; }
+    }
+
+    // Matches are searched upwards first, as tmux's search-backward (?)
+    // from the bottom of the scrollback: n goes on up, N back down.
+    search {
+        bind "q" "Ctrl c" { ScrollToBottom; SwitchToMode "Normal"; }
+        bind "n" { Search "up"; }
+        bind "N" { Search "down"; }
+        bind "j" "Down" { ScrollDown; }
+        bind "k" "Up" { ScrollUp; }
+        bind "Ctrl d" "d" { HalfPageScrollDown; }
+        bind "Ctrl u" "u" { HalfPageScrollUp; }
+        bind "/" "?" { SwitchToMode "EnterSearch"; SearchInput 0; }
+        bind "c" { SearchToggleOption "CaseSensitivity"; }
+        bind "w" { SearchToggleOption "Wrap"; }
+    }
+
+    renametab {
+        bind "Ctrl c" { SwitchToMode "Normal"; }
+        bind "Esc" { UndoRenameTab; SwitchToMode "Normal"; }
+    }
+}
