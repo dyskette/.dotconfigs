@@ -36,6 +36,7 @@
         - yq
         - imagemagick
         - tmux
+        - zellij
         - zed
         - lazygit
         - delta
@@ -98,6 +99,8 @@
       tags: [bin, imagemagick]
     - import_tasks: tasks/bin/tmux.yml
       tags: [bin, tmux]
+    - import_tasks: tasks/bin/zellij.yml
+      tags: [bin, zellij]
     - import_tasks: tasks/bin/zed.yml
       tags: [bin, zed]
     - import_tasks: tasks/bin/lazygit.yml

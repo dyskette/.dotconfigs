@@ -66,17 +66,13 @@
     - { src: "opencode", dest: "{{ config_dir }}/opencode" }
   tags: dotfiles
 
-# Zellij is no longer used: remove what earlier runs installed for it, the
-# binary, its folder in ~/.local/opt, the config link and the old workspace
-# commands.
-- name: Dotfiles | Remove Zellij
+# The commands an earlier Zellij setup installed. Zellij itself is back
+# (tasks/bin/zellij.yml); these are not.
+- name: Dotfiles | Remove the old Zellij workspace commands
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop:
-    - "{{ ansible_facts['env']['HOME'] }}/.local/bin/zellij"
-    - "{{ ansible_facts['env']['HOME'] }}/.local/opt/zellij"
-    - "{{ config_dir }}/zellij"
     - "{{ ansible_facts['env']['HOME'] }}/.local/bin/zj"
     - "{{ ansible_facts['env']['HOME'] }}/.local/bin/zja"
     - "{{ ansible_facts['env']['HOME'] }}/.local/bin/zjr"
