@@ -1,0 +1,187 @@
+// Everforest light medium, matching tmux/everforest-light-medium.conf and
+// nvim's tab line (nvim/lua/plugins/ui.lua), so the bars read the same in all
+// three. Palette: sainnhe/everforest palette.md (MIT):
+//
+//   bg0 #fdf6e3  bg1 #f4f0d9  bg2 #efebd4  bg3 #e6e2cc  bg5 #bdc3af
+//   bg_green #f0f1d2  bg_visual #eaedc8
+//   fg #5c6a72
+//   red #f85552  orange #f57d26  yellow #dfa000  green #8da101
+//   aqua #35a77c  blue #3a94c5  purple #df69ba
+//
+// Readable text is fg on the tinted backgrounds (4.3 to 5.2:1), as in tmux's
+// light theme: Everforest's light accents are pale on them, 1.9 to 3.1:1, so
+// no text that must be read is in one. The emphasis colors (key labels,
+// matches, indices) still are, as in nvim's syntax: the most readable of
+// them, blue, aqua, green and purple (2.5 to 2.9:1).
+themes {
+    everforest-light-medium {
+        // The bars and plain text: fg on bg1, as tmux's status-style.
+        text_unselected {
+            base "#5c6a72"
+            background "#f4f0d9"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        // Selected text (search results): bg_visual, as tmux's mode-style and
+        // nvim's Visual.
+        text_selected {
+            base "#5c6a72"
+            background "#eaedc8"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        // The current tab and the active mode: fg on bg_green, as tmux's
+        // current window.
+        ribbon_selected {
+            base "#5c6a72"
+            background "#f0f1d2"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        // Other tabs and modes: fg on bg2, as tmux's window-status-style
+        // (grey on it would be 2.8:1).
+        ribbon_unselected {
+            base "#5c6a72"
+            background "#efebd4"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        // Hovered and alternate tabs: fg on bg3, tmux's date block. emphasis_3
+        // is a ringing bell: red.
+        ribbon_hover {
+            base "#5c6a72"
+            background "#e6e2cc"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#f85552"
+        }
+        // Tables and lists (session manager and the other plugin screens):
+        // fg on the panes' bg0, the selected row on bg3.
+        table_title {
+            base "#8da101"
+            background "#fdf6e3"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        table_cell_unselected {
+            base "#5c6a72"
+            background "#fdf6e3"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        table_cell_selected {
+            base "#5c6a72"
+            background "#e6e2cc"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        list_unselected {
+            base "#5c6a72"
+            background "#fdf6e3"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        list_selected {
+            base "#5c6a72"
+            background "#e6e2cc"
+            emphasis_0 "#3a94c5"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        // Pane frames: bg5 on bg0, green on the focused pane (tmux's
+        // pane-border-style and pane-active-border-style), orange while the
+        // prefix (tmux mode) or another mode is active.
+        frame_unselected {
+            base "#bdc3af"
+            background "#fdf6e3"
+            emphasis_0 "#f57d26"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#8da101"
+            emphasis_3 "#df69ba"
+        }
+        frame_selected {
+            base "#8da101"
+            background "#fdf6e3"
+            emphasis_0 "#f57d26"
+            emphasis_1 "#35a77c"
+            emphasis_2 "#3a94c5"
+            emphasis_3 "#df69ba"
+        }
+        frame_highlight {
+            base "#f57d26"
+            background "#fdf6e3"
+            emphasis_0 "#df69ba"
+            emphasis_1 "#f57d26"
+            emphasis_2 "#f57d26"
+            emphasis_3 "#f57d26"
+        }
+        // Command panes (the slots) after their command exits.
+        exit_code_success {
+            base "#8da101"
+            background "#fdf6e3"
+            emphasis_0 "#35a77c"
+            emphasis_1 "#e6e2cc"
+            emphasis_2 "#df69ba"
+            emphasis_3 "#3a94c5"
+        }
+        exit_code_error {
+            base "#f85552"
+            background "#fdf6e3"
+            emphasis_0 "#dfa000"
+            emphasis_1 "#f57d26"
+            emphasis_2 "#df69ba"
+            emphasis_3 "#35a77c"
+        }
+        multiplayer_user_colors {
+            player_1 "#df69ba"
+            player_2 "#3a94c5"
+            player_3 "#f57d26"
+            player_4 "#dfa000"
+            player_5 "#35a77c"
+            player_6 "#8da101"
+            player_7 "#f85552"
+            player_8 "#829181"
+            player_9 "#5c6a72"
+            player_10 "#939f91"
+        }
+        // Only used by the Zellij terminal window; inside another terminal
+        // that terminal's own colors apply. Everforest's light medium
+        // terminal colors (sainnhe's Alacritty gist).
+        terminal_colors {
+            black "#5c6a72"
+            red "#f85552"
+            green "#8da101"
+            yellow "#dfa000"
+            blue "#3a94c5"
+            magenta "#df69ba"
+            cyan "#35a77c"
+            white "#e0dcc7"
+            bright_black "#5c6a72"
+            bright_red "#f85552"
+            bright_green "#8da101"
+            bright_yellow "#dfa000"
+            bright_blue "#3a94c5"
+            bright_magenta "#df69ba"
+            bright_cyan "#35a77c"
+            bright_white "#e0dcc7"
+        }
+    }
+}

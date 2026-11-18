@@ -15,10 +15,10 @@ default_layout "slots"
 default_mode "normal"
 
 // Everforest medium (themes/), as tmux's everforest-*-medium.conf. Zellij
-// follows the terminal's light or dark mode itself (as tmux 3.6 does), so
-// this is the dark one; until a light Everforest is added, a light terminal
-// gets Zellij's default-light.
+// follows the terminal's light or dark mode itself (as tmux 3.6 does) and
+// switches between these two.
 theme_dark "everforest-dark-medium"
+theme_light "everforest-light-medium"
 
 // tmux keeps going when its client goes away; so does this.
 on_force_close "detach"
