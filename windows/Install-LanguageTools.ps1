@@ -12,6 +12,11 @@ A cargo entry is a crate name, or { "path": "<folder>" } for a crate in this
 repository (relative to its root), installed with cargo install --path. Either
 way the tool lands in ~/.cargo/bin, which rustup puts on PATH.
 
+A path entry may also name a "target" (the target is added with rustup
+first) and a "root" (cargo's --root, ~ for the home folder; the build goes
+to <root>/bin). The Zellij plugins use both: built for wasm32-wasip1, into a
+folder the Zellij config names.
+
 cargo builds against the MSVC target. Crates using bindgen need libclang.dll,
 and clang needs the MSVC and Windows SDK headers in INCLUDE; LLVM puts neither
 on PATH. Both are set for the cargo calls only and restored afterwards.
@@ -43,8 +48,10 @@ $toolchains = [ordered]@{
     # A path entry arrives resolved (Resolve-ToolEntry).
     cargo = {
         param($tool)
-        if ($tool -is [string]) { 'install', '--locked', $tool }
-        else { 'install', '--locked', '--path', $tool.FullPath }
+        if ($tool -is [string]) { return 'install', '--locked', $tool }
+        'install', '--locked', '--path', $tool.FullPath
+        if ($tool.Target) { '--target', $tool.Target }
+        if ($tool.Root) { '--root', $tool.Root }
     }
     go    = { param($tool) 'install', $tool }
 }
@@ -52,12 +59,39 @@ $toolchains = [ordered]@{
 <#
 .SYNOPSIS
 A manifest entry as installed: a name stays as it is; { "path": ... } gets
-its folder resolved against the repository root, and keeps the path as
-written as its name.
+its folder resolved against the repository root and its root's ~ expanded,
+and keeps the path as written as its name.
 #>
 function Resolve-ToolEntry($Entry, [string]$Root) {
     if ($Entry -is [string]) { return $Entry }
-    [pscustomobject]@{ Name = $Entry.path; FullPath = (Join-Path $Root $Entry.path) }
+    $target = $Entry.PSObject.Properties['target']?.Value
+    $installRoot = $Entry.PSObject.Properties['root']?.Value
+    if ($installRoot -match '^~(?=$|[\\/])') {
+        $installRoot = Join-Path $HOME $installRoot.Substring(1).TrimStart('\', '/')
+    }
+    [pscustomobject]@{
+        Name     = $Entry.path
+        FullPath = (Join-Path $Root $Entry.path)
+        Target   = $target
+        Root     = $installRoot
+    }
+}
+
+<#
+.SYNOPSIS
+Adds a rustup target, once per run. Returns whether it is there.
+#>
+$addedTargets = @{}
+function Add-RustTarget([string]$Target) {
+    if ($addedTargets.ContainsKey($Target)) { return $addedTargets[$Target] }
+    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        Write-Warning "rustup is not on PATH; cannot add the $Target target."
+        return ($addedTargets[$Target] = $false)
+    }
+    Write-Action "rustup: adding the $Target target..."
+    $result = Invoke-Native -FilePath rustup -Arguments @('target', 'add', $Target) -NoThrow
+    if (-not $result.Succeeded) { Write-Warning "rustup exited with $($result.ExitCode) adding $Target." }
+    return ($addedTargets[$Target] = $result.Succeeded)
 }
 
 <#
@@ -150,6 +184,10 @@ foreach ($toolchain in $toolchains.Keys) {
 
         foreach ($tool in $tools) {
             $name = Get-ToolName $tool
+            if ($tool -isnot [string] -and $tool.Target -and -not (Add-RustTarget $tool.Target)) {
+                $failed.Add("$name (could not add the $($tool.Target) target)")
+                continue
+            }
             Write-Action "$toolchain`: installing $name..."
             $result = Invoke-Native -FilePath $toolchain -Arguments (& $toolchains[$toolchain] $tool) -NoThrow
             if ($result.Succeeded) {

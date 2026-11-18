@@ -82,6 +82,36 @@ Describe 'Install-LanguageTools.ps1' {
         Should -Invoke Invoke-Native -ParameterFilter { $FilePath -eq 'cargo' -and ($Arguments -join ' ') -eq "install --locked --path $crate" }
     }
 
+    It 'builds a path entry for its target into its root, adding the target first' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'rustup' } } -ParameterFilter { $Name -eq 'rustup' }
+        Set-Content $manifest '{ "cargo": [{ "path": "crates/plugin", "target": "wasm32-wasip1", "root": "~/.local/share/zellij" }] }'
+        $result = Invoke-StepScript 'Install-LanguageTools.ps1' @{ ManifestPath = $manifest; RepositoryRoot = 'C:\repo' }
+        $result.Status | Should -Be 'Success'
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'rustup' -and ($Arguments -join ' ') -eq 'target add wasm32-wasip1' }
+        $crate = Join-Path -Path 'C:\repo' -ChildPath 'crates/plugin'
+        $root = Join-Path -Path $HOME -ChildPath '.local/share/zellij'
+        Should -Invoke Invoke-Native -ParameterFilter {
+            $FilePath -eq 'cargo' -and ($Arguments -join ' ') -eq "install --locked --path $crate --target wasm32-wasip1 --root $root"
+        }
+    }
+
+    It 'adds a target once for every entry that needs it' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'rustup' } } -ParameterFilter { $Name -eq 'rustup' }
+        Set-Content $manifest '{ "cargo": [{ "path": "a", "target": "wasm32-wasip1" }, { "path": "b", "target": "wasm32-wasip1" }] }'
+        (Invoke-StepScript 'Install-LanguageTools.ps1' @{ ManifestPath = $manifest }).Status | Should -Be 'Success'
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'rustup' }
+    }
+
+    It 'fails an entry whose target cannot be added, without building it' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'rustup' } } -ParameterFilter { $Name -eq 'rustup' }
+        Mock Invoke-Native { [pscustomobject]@{ ExitCode = 1; Output = @(); Succeeded = $false } } -ParameterFilter { $FilePath -eq 'rustup' }
+        Set-Content $manifest '{ "cargo": [{ "path": "crates/plugin", "target": "wasm32-wasip1" }] }'
+        $result = Invoke-StepScript 'Install-LanguageTools.ps1' @{ ManifestPath = $manifest } 3>$null
+        $result.Status | Should -Be 'Failed'
+        $result.Message | Should -BeLike '*crates/plugin (could not add the wasm32-wasip1 target)*'
+        Should -Invoke Invoke-Native -Times 0 -Exactly -ParameterFilter { $FilePath -eq 'cargo' }
+    }
+
     It 'names a failed path entry by its path' {
         Set-Content $manifest '{ "cargo": [{ "path": "crates/tool" }] }'
         Mock Invoke-Native { [pscustomobject]@{ ExitCode = 101; Output = @(); Succeeded = $false } }

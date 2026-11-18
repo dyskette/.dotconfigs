@@ -5,8 +5,12 @@
   "uv": ["poetry"],                                 // uv tool install --upgrade <name>
   // cargo install --locked <name>, or a crate in this repository:
   // { "path": "<folder>" } -> cargo install --locked --path <repo>/<folder>
+  // with optional "target" (added with rustup first) and "root" (--root, ~
+  // allowed; the build goes to <root>/bin).
   "cargo": [
-    { "path": "zellij/edit-client" }                // zj-edit: opens files in the Zellij session's nvim
+    { "path": "zellij/edit-client" },               // zj-edit: opens files in the Zellij session's nvim
+    // Zellij plugin, loaded from ~/.local/share/zellij/bin (zellij/config.kdl)
+    { "path": "zellij/session-picker", "target": "wasm32-wasip1", "root": "~/.local/share/zellij" }
   ],
   "go": ["github.com/mhersson/mpls@latest"]         // go install <module>@<version>
 }
