@@ -76,6 +76,8 @@
 
         // Terminal emulators
         { "PackageIdentifier": "Microsoft.WindowsTerminal" },
+        // Ghostty port for Windows.
+        { "PackageIdentifier": "AmanThanvi.noctty" },
 
         // GUI editors
         { "PackageIdentifier": "Microsoft.VisualStudioCode" },

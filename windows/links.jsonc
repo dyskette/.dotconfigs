@@ -7,6 +7,11 @@
   //         "SymbolicLink" for files (needs either)
   // post    optional command run after linking: [program, arguments...]
   "links": [
+    // noctty (Ghostty for Windows) shares the Ghostty config. Link the file
+    // and the themes folder, not the whole folder: noctty also keeps state
+    // and crash dumps in %LOCALAPPDATA%\noctty.
+    { "app": "noctty", "source": "ghostty\\config", "target": "%LOCALAPPDATA%\\noctty\\config.ghostty", "type": "SymbolicLink" },
+    { "app": "noctty", "source": "ghostty\\themes", "target": "%LOCALAPPDATA%\\noctty\\themes", "type": "Junction" },
     { "app": "nvim", "source": "nvim", "target": "%LOCALAPPDATA%\\nvim", "type": "Junction" },
     // A file link, not a junction: lazygit keeps state.yml in this folder.
     { "app": "lazygit", "source": "lazygit\\config.yml", "target": "%LOCALAPPDATA%\\lazygit\\config.yml", "type": "SymbolicLink" },
