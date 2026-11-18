@@ -1,7 +1,8 @@
 // Zellij, built up as a drop-in replacement for tmux (tmux/common.conf).
-// Linux reads it from ~/.config/zellij, Windows from %USERPROFILE%\.config\zellij
-// (both links to this folder). Zellij watches this file and the layouts
-// folder: saved changes apply to running sessions, no reload key needed.
+// Linux reads it from ~/.config/zellij, Windows from %APPDATA%\Zellij\config
+// (both links to this folder). Zellij watches this file and the layouts and
+// themes folders: saved changes apply to running sessions, no reload key
+// needed.
 //
 // What carries over from tmux, so far:
 //   - one prefix, Ctrl a, and nothing else bound outside it: Zellij's own
@@ -12,6 +13,12 @@
 
 default_layout "slots"
 default_mode "normal"
+
+// Everforest medium (themes/), as tmux's everforest-*-medium.conf. Zellij
+// follows the terminal's light or dark mode itself (as tmux 3.6 does), so
+// this is the dark one; until a light Everforest is added, a light terminal
+// gets Zellij's default-light.
+theme_dark "everforest-dark-medium"
 
 // tmux keeps going when its client goes away; so does this.
 on_force_close "detach"
