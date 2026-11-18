@@ -1,18 +1,20 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/jesseduffield/lazygit/master/schema/config.json
 #
 # Layered over config.yml through LG_CONFIG_FILE (bash/bashrc.d/lazygit.sh),
-# where lazygit has a window of its own in every tmux session: `e` and `o`
-# hand the file to the session's editor (tmux/scripts/edit.sh) instead of
-# starting an nvim inside lazygit, and tmux switches to the nvim window. Run
-# from an nvim terminal instead, edit.sh sends the file to that nvim, so the
-# lazygit float keeps working as it did.
+# where lazygit has a tab or window of its own in every session: `e` and `o`
+# hand the file to the session's editor instead of starting an nvim inside
+# lazygit, and the nvim tab or window comes forward. lazygit runs these
+# through a shell, which picks the client, at no extra cost:
+#   - in Zellij ($ZELLIJ set), zj-edit (zellij/edit-client), on PATH from
+#     ~/.cargo/bin
+#   - elsewhere (tmux), tmux/scripts/edit.sh, which sends the file to the
+#     nvim of an nvim terminal instead, so the lazygit float keeps working
 #
-# Windows (psmux) has the same in session-windows.yml: lazygit runs these
-# through cmd.exe there, which needs edit.cmd to reach the bash script.
+# Windows has the same in session-windows.yml, written for cmd.exe.
 os:
-  edit: "~/.dotconfigs/tmux/scripts/edit.sh {{filename}}"
-  editAtLine: "~/.dotconfigs/tmux/scripts/edit.sh {{filename}}:{{line}}"
-  openDirInEditor: "~/.dotconfigs/tmux/scripts/edit.sh {{dir}}"
+  edit: 'if [ -n "$ZELLIJ" ]; then zj-edit {{filename}}; else ~/.dotconfigs/tmux/scripts/edit.sh {{filename}}; fi'
+  editAtLine: 'if [ -n "$ZELLIJ" ]; then zj-edit {{filename}}:{{line}}; else ~/.dotconfigs/tmux/scripts/edit.sh {{filename}}:{{line}}; fi'
+  openDirInEditor: 'if [ -n "$ZELLIJ" ]; then zj-edit {{dir}}; else ~/.dotconfigs/tmux/scripts/edit.sh {{dir}}; fi'
   # The file goes to the editor's own window, so lazygit keeps its terminal
   # rather than handing it over and redrawing: a tool that gives the
   # terminal away while another window takes focus gets the terminal's
