@@ -1,0 +1,39 @@
+---
+# The session picker (zellij/session-picker), a Zellij plugin. Built like on
+# Windows (windows/language-tools.jsonc): cargo install for wasm32-wasip1
+# into ~/.local/share/zellij/bin, where zellij/config.kdl loads it from.
+# Needs rust.yml first, so not on Fedora Silverblue either.
+#
+# Every run, as zj-edit.yml: cargo only rebuilds what changed, and "changed"
+# means it compiled. On stable, as zj-edit.yml, whatever the default
+# toolchain is.
+- name: session-picker | Install from this repository with cargo
+  when: is_ubuntu or is_fedora
+  block:
+    - name: session-picker | Add the wasm32-wasip1 target
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['env']['HOME'] }}/.cargo/bin/rustup"
+          - target
+          - add
+          - wasm32-wasip1
+          - --toolchain
+          - stable
+      register: session_picker_target
+      changed_when: "'downloading' in session_picker_target.stderr"
+
+    - name: session-picker | Build and install the plugin
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['env']['HOME'] }}/.cargo/bin/cargo"
+          - +stable
+          - install
+          - --locked
+          - --path
+          - "{{ playbook_dir | dirname }}/zellij/session-picker"
+          - --target
+          - wasm32-wasip1
+          - --root
+          - "{{ ansible_facts['env']['HOME'] }}/.local/share/zellij"
+      register: session_picker_install
+      changed_when: "'Compiling' in session_picker_install.stderr"
