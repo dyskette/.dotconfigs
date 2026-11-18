@@ -1,0 +1,29 @@
+{
+  // Folders for the project picker, listed after the open sessions. Format
+  // and defaults: projects.schema.json (editors complete and check against
+  // it). Comments are allowed; trailing commas are not.
+  //
+  //   projects  folders listed as projects (★), each with an optional session
+  //             name (default: the folder's name)
+  //   roots     folders whose subfolders are listed (▸), depth levels down
+  //             (default 1)
+  //   zoxide    zoxide's most frecent folders (z), listed last; limit 0 lists
+  //             none (default 30)
+  //
+  // Paths may start with ~ and use / or \ on either platform. Paths that do
+  // not exist are skipped, which is how one file serves both machines:
+  // ~/Projects is only on Windows, ~/Proyectos only on Linux.
+  //
+  // tmux/projects.conf holds the same folders for the tmux picker until tmux
+  // is retired.
+  "$schema": "./projects.schema.json",
+  "projects": [
+    { "path": "~/.dotconfigs", "name": "dotconfigs" }
+  ],
+  "roots": [
+    { "path": "~/Projects" },
+    { "path": "~/source/repos" },
+    { "path": "~/Proyectos" }
+  ],
+  "zoxide": { "limit": 30 }
+}

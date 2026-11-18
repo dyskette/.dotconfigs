@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "projects.schema.json",
+  "title": "Project picker folders",
+  "description": "The folders the project picker lists, after the open sessions: declared projects, the folders inside roots, then zoxide's most frecent folders. One file serves every machine: paths that do not exist are skipped.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "This schema, for editor completion and checks.",
+      "type": "string"
+    },
+    "projects": {
+      "description": "Folders listed as projects (★), in this order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/project" }
+    },
+    "roots": {
+      "description": "Folders whose subfolders are listed (▸), sorted by name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/root" }
+    },
+    "zoxide": {
+      "description": "zoxide's most frecent folders (z), listed last. Never the home folder or a root itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "How many to list; 0 lists none.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 30
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "description": "A folder. May start with ~ (the home folder) and use / or \\ on either platform.",
+      "type": "string",
+      "minLength": 1
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "name": {
+          "description": "The session name. Defaults to the folder's name; . : and spaces become _ either way.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "root": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "depth": {
+          "description": "How many levels of subfolders to list.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    }
+  }
+}
