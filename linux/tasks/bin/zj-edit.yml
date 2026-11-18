@@ -8,11 +8,16 @@
 # Every run: the source is here and changes, and cargo only rebuilds what did
 # (in the crate's own target folder, which .gitignore leaves out). cargo
 # replaces the binary on every run, so "changed" means it compiled.
+#
+# On stable (rust.yml keeps it current), whatever the default toolchain is:
+# Cargo.lock follows current stable, and a default pinned to an older
+# release would fail on newer dependencies.
 - name: zj-edit | Install from this repository with cargo
   when: is_ubuntu or is_fedora
   ansible.builtin.command:
     argv:
       - "{{ ansible_facts['env']['HOME'] }}/.cargo/bin/cargo"
+      - +stable
       - install
       - --locked
       - --path

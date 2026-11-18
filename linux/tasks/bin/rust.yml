@@ -33,3 +33,16 @@
           ansible.builtin.file:
             path: /tmp/rustup-init.sh
             state: absent
+
+    # The crates built from this repository (zj-edit.yml, session-picker.yml)
+    # take their dependencies from Cargo.lock, which follows current stable:
+    # a toolchain left at the version first installed falls behind them.
+    - name: Rust | Update the stable toolchain
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['env']['HOME'] }}/.cargo/bin/rustup"
+          - update
+          - stable
+          - --no-self-update
+      register: rustup_update
+      changed_when: "' updated - ' in rustup_update.stdout"
