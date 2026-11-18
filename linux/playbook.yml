@@ -139,6 +139,8 @@
       tags: [bin, vscode-cli]
     - import_tasks: tasks/bin/rust.yml
       tags: [bin, rust]
+    - import_tasks: tasks/bin/zj-edit.yml
+      tags: [bin, zj-edit]
     - import_tasks: tasks/bin/zig.yml
       tags: [bin, zig]
     - import_tasks: tasks/bin/opencode.yml

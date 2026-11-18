@@ -1,0 +1,21 @@
+---
+# zj-edit (zellij/edit-client) opens files in the Zellij session's nvim. A
+# crate in this repository, installed with cargo like on Windows
+# (windows/language-tools.jsonc): into ~/.cargo/bin, which
+# bash/bashrc.d/rust.sh puts on PATH. Needs rust.yml first, so not on Fedora
+# Silverblue either.
+#
+# Every run: the source is here and changes, and cargo only rebuilds what did
+# (in the crate's own target folder, which .gitignore leaves out). cargo
+# replaces the binary on every run, so "changed" means it compiled.
+- name: zj-edit | Install from this repository with cargo
+  when: is_ubuntu or is_fedora
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_facts['env']['HOME'] }}/.cargo/bin/cargo"
+      - install
+      - --locked
+      - --path
+      - "{{ playbook_dir | dirname }}/zellij/edit-client"
+  register: zj_edit_install
+  changed_when: "'Compiling' in zj_edit_install.stderr"
