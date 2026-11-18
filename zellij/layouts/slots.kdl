@@ -23,8 +23,13 @@ layout {
     tab name="yazi" {
         pane command="yazi"
     }
+    // The session's editor: it listens where zj-edit (zellij/edit-client)
+    // sends the files opened anywhere in the session
+    // (nvim/lua/config/session_editor.lua).
     tab name="nvim" {
-        pane command="nvim"
+        pane command="nvim" {
+            args "--cmd" "lua require('config.session_editor').listen()"
+        }
     }
     tab name="lazygit" {
         pane command="lazygit"

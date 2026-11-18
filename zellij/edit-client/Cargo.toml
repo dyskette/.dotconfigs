@@ -1,0 +1,17 @@
+[package]
+name = "zj-edit"
+version = "0.1.0"
+edition = "2021"
+description = "Opens files in the Zellij session's nvim, over one msgpack-RPC call."
+
+# Not "edit": Windows 11 ships Microsoft Edit as edit.exe.
+[[bin]]
+name = "zj-edit"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
