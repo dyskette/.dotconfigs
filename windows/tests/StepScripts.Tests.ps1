@@ -72,6 +72,24 @@ Describe 'Install-LanguageTools.ps1' {
         Should -Invoke Invoke-Native -ParameterFilter { $FilePath -eq 'go' -and ($Arguments -join ' ') -eq 'install example.com/tool@latest' }
     }
 
+    It 'installs a crate of the repository from its folder' {
+        Set-Content $manifest '{ "cargo": ["ripgrep", { "path": "crates/tool" }] }'
+        $result = Invoke-StepScript 'Install-LanguageTools.ps1' @{ ManifestPath = $manifest; RepositoryRoot = 'C:\repo' }
+        $result.Status | Should -Be 'Success'
+        $result.Data.Installed | Should -Be @('ripgrep', 'crates/tool')
+        Should -Invoke Invoke-Native -ParameterFilter { $FilePath -eq 'cargo' -and ($Arguments -join ' ') -eq 'install --locked ripgrep' }
+        $crate = Join-Path -Path 'C:\repo' -ChildPath 'crates/tool'
+        Should -Invoke Invoke-Native -ParameterFilter { $FilePath -eq 'cargo' -and ($Arguments -join ' ') -eq "install --locked --path $crate" }
+    }
+
+    It 'names a failed path entry by its path' {
+        Set-Content $manifest '{ "cargo": [{ "path": "crates/tool" }] }'
+        Mock Invoke-Native { [pscustomobject]@{ ExitCode = 101; Output = @(); Succeeded = $false } }
+        $result = Invoke-StepScript 'Install-LanguageTools.ps1' @{ ManifestPath = $manifest } 3>$null
+        $result.Status | Should -Be 'Failed'
+        $result.Message | Should -BeLike '*crates/tool (exit 101)*'
+    }
+
     It 'reports Partial when some tools fail' {
         Set-Content $manifest '{ "uv": ["good", "bad"] }'
         Mock Invoke-Native { [pscustomobject]@{ ExitCode = 2; Output = @(); Succeeded = $false } } -ParameterFilter { $Arguments -contains 'bad' }
@@ -104,6 +122,15 @@ Describe 'Install-LanguageTools.ps1' {
 
     It 'reads the real language-tools.jsonc' {
         { Read-Jsonc (Join-Path $windowsDir 'language-tools.jsonc') } | Should -Not -Throw
+    }
+
+    It 'points every path entry of the real manifest at a crate in the repository' {
+        $repo = Split-Path $windowsDir -Parent
+        $paths = @((Read-Jsonc (Join-Path $windowsDir 'language-tools.jsonc')).cargo | Where-Object { $_ -isnot [string] })
+        $paths | Should -Not -BeNullOrEmpty
+        foreach ($entry in $paths) {
+            Join-Path -Path $repo -ChildPath $entry.path -AdditionalChildPath 'Cargo.toml' | Should -Exist
+        }
     }
 }
 

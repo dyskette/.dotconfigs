@@ -8,6 +8,10 @@ Each toolchain must already be on PATH (winget installs uv, rustup and Go).
 A missing toolchain fails its tools rather than being skipped, since it means
 an earlier step did not do its job.
 
+A cargo entry is a crate name, or { "path": "<folder>" } for a crate in this
+repository (relative to its root), installed with cargo install --path. Either
+way the tool lands in ~/.cargo/bin, which rustup puts on PATH.
+
 cargo builds against the MSVC target. Crates using bindgen need libclang.dll,
 and clang needs the MSVC and Windows SDK headers in INCLUDE; LLVM puts neither
 on PATH. Both are set for the cargo calls only and restored afterwards.
@@ -15,13 +19,17 @@ on PATH. Both are set for the cargo calls only and restored afterwards.
 .PARAMETER ManifestPath
 Defaults to language-tools.jsonc next to this script.
 
+.PARAMETER RepositoryRoot
+What { "path": ... } entries are relative to. Defaults to this repository.
+
 .OUTPUTS
 Dotconfigs.StepResult: Success when every tool installed, Partial when some
 failed, Failed when none installed, Skipped when the manifest lists nothing.
 #>
 [CmdletBinding()]
 param(
-    [string]$ManifestPath = (Join-Path $PSScriptRoot 'language-tools.jsonc')
+    [string]$ManifestPath = (Join-Path $PSScriptRoot 'language-tools.jsonc'),
+    [string]$RepositoryRoot = (Split-Path $PSScriptRoot -Parent)
 )
 
 Set-StrictMode -Version Latest
@@ -31,9 +39,34 @@ Import-Module (Join-Path $PSScriptRoot 'lib\Common.psm1')
 
 $toolchains = [ordered]@{
     # --upgrade: an installed tool is otherwise left at its version.
-    uv    = { param($name) 'tool', 'install', '--upgrade', $name }
-    cargo = { param($name) 'install', '--locked', $name }
-    go    = { param($name) 'install', $name }
+    uv    = { param($tool) 'tool', 'install', '--upgrade', $tool }
+    # A path entry arrives resolved (Resolve-ToolEntry).
+    cargo = {
+        param($tool)
+        if ($tool -is [string]) { 'install', '--locked', $tool }
+        else { 'install', '--locked', '--path', $tool.FullPath }
+    }
+    go    = { param($tool) 'install', $tool }
+}
+
+<#
+.SYNOPSIS
+A manifest entry as installed: a name stays as it is; { "path": ... } gets
+its folder resolved against the repository root, and keeps the path as
+written as its name.
+#>
+function Resolve-ToolEntry($Entry, [string]$Root) {
+    if ($Entry -is [string]) { return $Entry }
+    [pscustomobject]@{ Name = $Entry.path; FullPath = (Join-Path $Root $Entry.path) }
+}
+
+<#
+.SYNOPSIS
+How an entry is named in messages: the name, or a path entry's path.
+#>
+function Get-ToolName($Tool) {
+    if ($Tool -is [string]) { return $Tool }
+    return $Tool.Name
 }
 
 <#
@@ -91,12 +124,13 @@ $failed = [Collections.Generic.List[string]]::new()
 
 foreach ($toolchain in $toolchains.Keys) {
     if (-not $manifest.PSObject.Properties[$toolchain]) { continue }
-    $tools = @($manifest.$toolchain | Where-Object { $_ })
+    $tools = @($manifest.$toolchain | Where-Object { $_ } | ForEach-Object { Resolve-ToolEntry $_ $RepositoryRoot })
     if ($tools.Count -eq 0) { continue }
 
+    $names = @($tools | ForEach-Object { Get-ToolName $_ })
     if (-not (Get-Command $toolchain -ErrorAction SilentlyContinue)) {
-        Write-Warning "$toolchain is not on PATH; cannot install $($tools -join ', ')."
-        $tools | ForEach-Object { $failed.Add("$_ ($toolchain not on PATH)") }
+        Write-Warning "$toolchain is not on PATH; cannot install $($names -join ', ')."
+        $names | ForEach-Object { $failed.Add("$_ ($toolchain not on PATH)") }
         continue
     }
 
@@ -115,14 +149,15 @@ foreach ($toolchain in $toolchains.Keys) {
         }
 
         foreach ($tool in $tools) {
-            Write-Action "$toolchain`: installing $tool..."
+            $name = Get-ToolName $tool
+            Write-Action "$toolchain`: installing $name..."
             $result = Invoke-Native -FilePath $toolchain -Arguments (& $toolchains[$toolchain] $tool) -NoThrow
             if ($result.Succeeded) {
-                $installed.Add($tool)
+                $installed.Add($name)
             } else {
                 $hint = if ($toolchain -eq 'cargo') { "; 'link.exe not found' means the Visual Studio C++ workload is missing" } else { '' }
-                Write-Warning "$toolchain exited with $($result.ExitCode) for $tool$hint."
-                $failed.Add("$tool (exit $($result.ExitCode))")
+                Write-Warning "$toolchain exited with $($result.ExitCode) for $name$hint."
+                $failed.Add("$name (exit $($result.ExitCode))")
             }
         }
     } finally {

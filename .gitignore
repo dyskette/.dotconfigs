@@ -20,3 +20,6 @@ yazi/plugins/*
 
 # Build output of windows/pwsh-shim; Install-PwshShim.ps1 builds it elsewhere.
 windows/pwsh-shim/target/
+# Build output of zj-edit: cargo install --path (language-tools.jsonc) builds
+# in the crate's own target folder, and keeps it so reruns are quick.
+zellij/edit-client/target/

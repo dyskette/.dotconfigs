@@ -3,6 +3,10 @@
   // toolchains themselves. Run by Install-LanguageTools.ps1.
   // tree-sitter-cli comes prebuilt from winget (packages.jsonc).
   "uv": ["poetry"],                                 // uv tool install --upgrade <name>
-  "cargo": [],                                      // cargo install --locked <name>
+  // cargo install --locked <name>, or a crate in this repository:
+  // { "path": "<folder>" } -> cargo install --locked --path <repo>/<folder>
+  "cargo": [
+    { "path": "zellij/edit-client" }                // zj-edit: opens files in the Zellij session's nvim
+  ],
   "go": ["github.com/mhersson/mpls@latest"]         // go install <module>@<version>
 }
