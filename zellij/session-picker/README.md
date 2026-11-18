@@ -1,0 +1,53 @@
+# session-picker
+
+A Zellij plugin that will list the open sessions and the project folders of
+[`zellij/projects.jsonc`](../projects.jsonc) in one list, and open or switch
+to the one picked: tmux's project picker (`tmux/scripts/project-picker.sh`),
+running inside Zellij instead of as a chain of processes.
+
+For now it is an empty plugin: it opens, shows its name, and closes on Esc.
+
+## Use
+
+`prefix S` opens it, floating (`zellij/config.kdl`; `prefix s` stays Zellij's
+session manager until the picker replaces it). Zellij loads it from
+`~/.local/share/zellij/bin/session-picker.wasm`, through the `session-picker`
+alias.
+
+## Install
+
+The setup builds and installs it on both platforms:
+
+- Windows: `windows/language-tools.jsonc` (`Install-LanguageTools.ps1`, the
+  `LanguageTools` step)
+- Linux: `linux/tasks/bin/session-picker.yml` (tag `session-picker`)
+
+Both add the `wasm32-wasip1` target with rustup, then run
+
+```sh
+cargo install --locked --path zellij/session-picker --target wasm32-wasip1 --root ~/.local/share/zellij
+```
+
+A running Zellij keeps the plugin it loaded: restart Zellij, or reload the
+plugin (below), to pick up a new install.
+
+## Develop
+
+From this folder:
+
+```sh
+cargo test     # native: zellij-tile's API calls do nothing off wasm
+cargo wasm     # the plugin, target/wasm32-wasip1/debug/session-picker.wasm
+```
+
+Inside a Zellij session, build and load the debug build in one go (it stays
+open, and reloads when run again):
+
+```sh
+# PowerShell
+cargo wasm; if ($?) { zellij action start-or-reload-plugin "file:$PWD/target/wasm32-wasip1/debug/session-picker.wasm" }
+# bash
+cargo wasm && zellij action start-or-reload-plugin "file:$PWD/target/wasm32-wasip1/debug/session-picker.wasm"
+```
+
+`zellij-tile` follows Zellij's version: upgrade the two together.

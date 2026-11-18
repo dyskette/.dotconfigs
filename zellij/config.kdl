@@ -30,6 +30,13 @@ scroll_buffer_size 50000
 show_startup_tips false
 show_release_notes false
 
+// The plugins built from this repository (zellij/<name>), installed by the
+// setup into ~/.local/share/zellij/bin on both platforms (~ works on Windows
+// too). Changing an alias needs a restart of Zellij.
+plugins {
+    session-picker location="file:~/.local/share/zellij/bin/session-picker.wasm"
+}
+
 keybinds clear-defaults=true {
     // Shared bindings first: a mode's own binding for the same key wins.
     shared_except "normal" "locked" {
@@ -90,10 +97,18 @@ keybinds clear-defaults=true {
         bind "9" { GoToTab 9; SwitchToMode "Normal"; }
 
         // Sessions: for now Zellij's own session manager, a plugin running
-        // inside Zellij (nothing is started per keypress). tmux's project
-        // picker comes later.
+        // inside Zellij (nothing is started per keypress). The session
+        // picker (zellij/session-picker) is on S while it is being built,
+        // and takes s once it does what tmux's project picker does.
         bind "s" {
             LaunchOrFocusPlugin "session-manager" {
+                floating true
+                move_to_focused_tab true
+            };
+            SwitchToMode "Normal"
+        }
+        bind "S" {
+            LaunchOrFocusPlugin "session-picker" {
                 floating true
                 move_to_focused_tab true
             };

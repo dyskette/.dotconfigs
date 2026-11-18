@@ -1,0 +1,5 @@
+# The plugin is built for wasm32-wasip1, but that is not the default target:
+# plain cargo build and cargo test stay native, where the tests run.
+[alias]
+# The plugin, as Zellij loads it: target/wasm32-wasip1/debug/session-picker.wasm
+wasm = "build --target wasm32-wasip1"

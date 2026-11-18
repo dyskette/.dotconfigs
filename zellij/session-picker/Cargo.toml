@@ -1,0 +1,23 @@
+[package]
+name = "session-picker"
+version = "0.1.0"
+edition = "2021"
+description = "Zellij plugin: open sessions and project folders in one list."
+
+# A Zellij plugin: built for wasm32-wasip1 (cargo wasm, see
+# .cargo/config.toml), loaded by Zellij from session-picker.wasm. On the
+# native target it compiles and its tests run, with the plugin API calls
+# doing nothing (zellij-tile 0.45+).
+[[bin]]
+name = "session-picker"
+path = "src/main.rs"
+
+[dependencies]
+# Same version as Zellij itself: the plugin API follows Zellij's releases.
+zellij-tile = "0.46.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
