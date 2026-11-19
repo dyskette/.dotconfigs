@@ -52,6 +52,13 @@ Enter opens the entry the pointer is on and closes the picker:
   folder of the focused pane whenever that changes. A shell that `cd`s into
   another project's folder makes its session that project's session.
 
+Right of the list, in a pane at least 60 columns wide, is a preview of the
+folder the pointer is on (a session's: its folder), as tmux's picker showed
+it: `eza --tree --git-ignore --level 2` with eza's colors and icons. eza is
+a process each time (0.1–0.4 s on Windows), so it runs once the pointer has
+rested on a folder for 0.15 s, and once per folder while the picker is
+open. eza must be on the `PATH` Zellij was started with.
+
 Ctrl-x kills the session of the entry the pointer is on, asked twice as in
 tmux's picker: the first press turns the prompt into `kill NAME? ctrl-x
 again`, a second one kills it, and any other key puts the prompt back. On a
@@ -68,8 +75,8 @@ The first time it opens, Zellij asks for four permissions in one dialog:
   `projects.jsonc` and the project folders are (Zellij does not expand `~`
   in a plugin's `cwd`, so the plugin finds the home folder in its
   environment: `HOME`, else `USERPROFILE`)
-- run commands, for `zoxide`, which must be on the `PATH` Zellij was
-  started with
+- run commands, for `zoxide` and `eza`, which must be on the `PATH` Zellij
+  was started with
 - change the application state, to switch to, create or kill a session
 
 Zellij remembers the answer; if it was no, the picker says so above the

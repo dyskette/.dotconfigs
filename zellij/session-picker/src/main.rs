@@ -6,7 +6,8 @@
 //! of projects.jsonc, then zoxide's most frecent folders; filters them as
 //! typed, as fzf does (`filter`); moves the pointer with fzf's keys
 //! (`selection`); opens the entry on Enter (`open`); kills its session on
-//! Ctrl-x pressed twice (`kill`); and closes on Esc.
+//! Ctrl-x pressed twice (`kill`); previews the folder the pointer is on,
+//! right of the list (`preview`); and closes on Esc.
 //!
 //! It asks for four permissions in one dialog:
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
@@ -19,9 +20,9 @@
 //!     projects.jsonc and the project folders are (`projects`). Zellij does
 //!     not expand `~` in a plugin's `cwd`, so one config.kdl cannot name the
 //!     folder for every machine; the plugin finds it in its environment.
-//!   - RunCommands, to run `zoxide query -l` (`zoxide`). It runs once
-//!     projects.jsonc is read, so its list can leave out the folders listed
-//!     already.
+//!   - RunCommands, to run `zoxide query -l` (`zoxide`) and eza for the
+//!     preview (`preview`). zoxide runs once projects.jsonc is read, so its
+//!     list can leave out the folders listed already.
 //!   - ChangeApplicationState, to switch to, create or kill a session.
 
 mod entry;
@@ -29,6 +30,7 @@ mod facts;
 mod filter;
 mod kill;
 mod open;
+mod preview;
 mod projects;
 mod selection;
 mod view;
@@ -51,6 +53,13 @@ const DENIED: &str = "Sessions and folders hidden: the picker may not read or ch
 /// Marks the `run_command` whose result is zoxide's list.
 const CONTEXT_SOURCE: &str = "source";
 const ZOXIDE: &str = "zoxide";
+const PREVIEW: &str = "preview";
+/// The folder a preview's `run_command` is for.
+const CONTEXT_FOLDER: &str = "folder";
+
+/// The narrowest pane that still gets a preview: below it, the list keeps
+/// the whole width.
+const MIN_PREVIEW_COLS: usize = 60;
 
 /// What a notice above the list is about; one notice each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,6 +102,13 @@ struct State {
     asking: Option<String>,
     /// The session the last Ctrl-x asked about, while the prompt asks.
     asked: Option<String>,
+    /// The folder the pointer is on, as eza takes it; `None` for an entry
+    /// without one.
+    pointed: Option<String>,
+    /// The folders' previews, while the picker is open.
+    previews: preview::Previews,
+    /// Timers set for the preview and not fired yet: eza runs on the last.
+    pending_timers: usize,
     /// Why something is missing from the list, shown above it.
     notices: BTreeMap<Topic, String>,
 }
@@ -115,10 +131,65 @@ impl ZellijPlugin for State {
             EventType::FailedToChangeHostFolder,
             EventType::RunCommandResult,
             EventType::SessionSuggestions,
+            EventType::Timer,
         ]);
     }
 
     fn update(&mut self, event: Event) -> bool {
+        let render = self.handle(event);
+        self.follow_pointer();
+        render
+    }
+
+    fn render(&mut self, rows: usize, cols: usize) {
+        // The list on the left, the preview on the right half, as fzf's
+        // `right:50%:border-left`; a narrow pane is all list.
+        let preview_cols = if cols >= MIN_PREVIEW_COLS {
+            cols / 2
+        } else {
+            0
+        };
+        let cols = cols - preview_cols;
+        let prompt = view::prompt_line(
+            self.asking.as_deref(),
+            &self.query,
+            self.matches.len(),
+            self.entries.len(),
+            cols,
+        );
+        print_text_with_coordinates(prompt, 0, 0, Some(cols), None);
+
+        // The notices, then the rows, between the prompt and the header,
+        // scrolled so the pointer's row is one of them. The notices give way
+        // to the list when the pane is short: at most half its lines.
+        let mut first_row = 1;
+        let room = rows.saturating_sub(2);
+        for notice in self.notices.values().take(room / 2) {
+            print_text_with_coordinates(view::notice_line(notice), 0, first_row, Some(cols), None);
+            first_row += 1;
+        }
+        let list_rows = rows.saturating_sub(first_row + 1);
+        let shown = selection::visible(self.current, self.matches.len(), list_rows);
+        for (line_number, row) in shown.enumerate() {
+            let found = &self.matches[row];
+            let entry = &self.entries[found.index];
+            let line = view::entry_line(entry, row == self.current, &found.positions);
+            print_text_with_coordinates(line, 0, first_row + line_number, Some(cols), None);
+        }
+
+        if rows >= 2 {
+            print_text_with_coordinates(view::header_line(), 0, rows - 1, Some(cols), None);
+        }
+
+        if preview_cols > 0 {
+            self.render_preview(rows, cols, preview_cols);
+        }
+    }
+}
+
+impl State {
+    /// Answers one event; returns whether to render again.
+    fn handle(&mut self, event: Event) -> bool {
         match event {
             Event::Key(key) => self.handle_key(&key),
             Event::SessionUpdate(sessions, _resurrectable) => {
@@ -169,45 +240,79 @@ impl ZellijPlugin for State {
                 self.show_zoxide(exit, &stdout, &stderr);
                 true
             }
+            Event::RunCommandResult(exit, stdout, stderr, context)
+                if context.get(CONTEXT_SOURCE).map(String::as_str) == Some(PREVIEW) =>
+            {
+                let Some(folder) = context.get(CONTEXT_FOLDER) else {
+                    return false;
+                };
+                let shown = preview::Preview::from_output(exit, &stdout, &stderr);
+                self.previews.store(folder, shown);
+                self.pointed.as_ref() == Some(folder)
+            }
+            Event::Timer(_) => {
+                self.pending_timers = self.pending_timers.saturating_sub(1);
+                if self.pending_timers == 0 {
+                    self.request_preview();
+                }
+                false
+            }
             _ => false,
         }
     }
 
-    fn render(&mut self, rows: usize, cols: usize) {
-        let prompt = view::prompt_line(
-            self.asking.as_deref(),
-            &self.query,
-            self.matches.len(),
-            self.entries.len(),
-            cols,
+    /// Draws the preview in the `width` columns from column `left`: a dim
+    /// border, a space, then eza's lines. They carry eza's own colors, so they
+    /// are printed as they are, placed with cursor moves, rather than as
+    /// Zellij `Text`.
+    fn render_preview(&self, rows: usize, left: usize, width: usize) {
+        let lines = preview::area(
+            self.pointed.as_deref(),
+            &self.previews,
+            rows,
+            width.saturating_sub(2),
         );
-        print_text_with_coordinates(prompt, 0, 0, Some(cols), None);
-
-        // The notices, then the rows, between the prompt and the header,
-        // scrolled so the pointer's row is one of them. The notices give way
-        // to the list when the pane is short: at most half its lines.
-        let mut first_row = 1;
-        let room = rows.saturating_sub(2);
-        for notice in self.notices.values().take(room / 2) {
-            print_text_with_coordinates(view::notice_line(notice), 0, first_row, Some(cols), None);
-            first_row += 1;
-        }
-        let list_rows = rows.saturating_sub(first_row + 1);
-        let shown = selection::visible(self.current, self.matches.len(), list_rows);
-        for (line_number, row) in shown.enumerate() {
-            let found = &self.matches[row];
-            let entry = &self.entries[found.index];
-            let line = view::entry_line(entry, row == self.current, &found.positions);
-            print_text_with_coordinates(line, 0, first_row + line_number, Some(cols), None);
-        }
-
-        if rows >= 2 {
-            print_text_with_coordinates(view::header_line(), 0, rows - 1, Some(cols), None);
+        for row in 0..rows {
+            let line = lines.get(row).map_or("", String::as_str);
+            print!("\u{1b}[{};{}H\u{1b}[2m│\u{1b}[0m {line}", row + 1, left + 1);
         }
     }
-}
 
-impl State {
+    /// Notes the folder the pointer is on, and when it changes, waits for
+    /// the pointer to rest there (`preview::DELAY`) before eza runs.
+    fn follow_pointer(&mut self) {
+        let home = projects::home();
+        let folder = self
+            .selected()
+            .filter(|entry| !entry.path.is_empty())
+            .and_then(|entry| preview::host_folder(&entry.path, home.as_deref()));
+        if folder == self.pointed {
+            return;
+        }
+        self.pointed = folder;
+        if self.pointed.is_some() {
+            set_timeout(preview::DELAY);
+            self.pending_timers += 1;
+        }
+    }
+
+    /// Runs eza for the folder the pointer is on, unless it ran already.
+    fn request_preview(&mut self) {
+        let Some(folder) = self.pointed.clone() else {
+            return;
+        };
+        if !self.previews.should_run(&folder) {
+            return;
+        }
+        let command = preview::command(&folder);
+        let command: Vec<&str> = command.iter().map(String::as_str).collect();
+        let context = BTreeMap::from([
+            (CONTEXT_SOURCE.to_owned(), PREVIEW.to_owned()),
+            (CONTEXT_FOLDER.to_owned(), folder),
+        ]);
+        run_command(&command, context);
+    }
+
     /// Esc closes the picker; Enter opens the entry the pointer is on; fzf's
     /// keys move the pointer or edit the query. Returns whether to render
     /// again.
@@ -583,6 +688,47 @@ mod tests {
         state.update(ctrl_x);
         assert_eq!(state.asking.as_deref(), Some(" no session here ❯ "));
         assert_eq!(state.asked, None);
+    }
+
+    fn preview_result(folder: &str, stdout: &str) -> Event {
+        let context = BTreeMap::from([
+            (CONTEXT_SOURCE.to_owned(), PREVIEW.to_owned()),
+            (CONTEXT_FOLDER.to_owned(), folder.to_owned()),
+        ]);
+        Event::RunCommandResult(Some(0), stdout.as_bytes().to_vec(), Vec::new(), context)
+    }
+
+    #[test]
+    fn eza_runs_once_the_pointer_rests_on_a_folder() {
+        let mut state = with_project();
+        state.update(zoxide_result("/opt/notes\n")); // pointer on dotconfigs
+        let home = projects::home().unwrap();
+        let dotconfigs = preview::host_folder("~/dotconfigs", Some(&home)).unwrap();
+        assert_eq!(state.pointed.as_deref(), Some(dotconfigs.as_str()));
+        assert_eq!(state.pending_timers, 1);
+        // Moving on before the timer fires: only the last timer runs eza.
+        state.update(Event::Key(KeyWithModifier::new(BareKey::Down)));
+        assert_eq!(state.pointed.as_deref(), Some("/opt/notes"));
+        assert!(!state.update(Event::Timer(preview::DELAY)));
+        assert!(state.previews.should_run(&dotconfigs), "not run for it");
+        state.update(Event::Timer(preview::DELAY));
+        assert!(!state.previews.should_run("/opt/notes"), "run for it");
+        // Its result is shown; another folder's is kept for later.
+        assert!(state.update(preview_result("/opt/notes", "notes\n")));
+        assert!(!state.update(preview_result(&dotconfigs, "x\n")));
+        assert_eq!(
+            state.previews.get("/opt/notes"),
+            Some(&preview::Preview::Lines(vec!["notes".into()]))
+        );
+    }
+
+    #[test]
+    fn an_entry_without_a_folder_has_no_preview() {
+        let mut state = with_everything();
+        state.current = 0; // web, a session whose folder is unknown
+        state.update(Event::Key(KeyWithModifier::new(BareKey::Char('w'))));
+        assert_eq!(state.selected().unwrap().label, "web");
+        assert_eq!(state.pointed, None);
     }
 
     #[test]
