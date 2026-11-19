@@ -321,6 +321,114 @@ function tm {
 
 <#
 .SYNOPSIS
+    The Zellij session name of a folder, as the session picker names it.
+.DESCRIPTION
+    Repeats zellij/session-picker/src/naming.rs, so prefix s and zj meet at
+    the same session without asking Zellij; keep the two in step. A project of
+    zellij/projects.jsonc is named by its declared name, or its folder's name;
+    any other folder name-parent-hash: the folder's name, its parent folder's
+    name, and the first 4 hex digits of the FNV-1a hash (32 bits) of its path
+    in ~ form, lower case, with / separators and no trailing one. Inside a
+    name, ., :, spaces, / and \ become _.
+.PARAMETER Folder
+    The folder, as a full path.
+#>
+function Get-ZellijSessionName {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Folder
+    )
+
+    $safe = { param($text) $text -replace '[.: /\\]', '_' }
+    # The compared form: / separators, no trailing one, lower case.
+    $comparable = { param($path) ($path -replace '\\', '/').TrimEnd('/').ToLowerInvariant() }
+    # The last part of a path, ignoring trailing separators.
+    $leaf = {
+        param($path)
+        $trimmed = $path.TrimEnd('/', '\')
+        $name = ($trimmed -split '[/\\]')[-1]
+        if ($name) { $name } else { $path }
+    }
+
+    # The folder as the picker lists it: ~ form inside the home folder.
+    $home_ = $HOME.TrimEnd('/', '\')
+    $trimmed = $Folder.TrimEnd('/', '\')
+    if (-not $trimmed -or $trimmed.EndsWith(':')) {
+        $trimmed = $Folder
+    }
+    $shown = $trimmed
+    if ($trimmed.Length -ge $home_.Length -and
+        $trimmed.Substring(0, $home_.Length) -eq $home_ -and
+        ($trimmed.Length -eq $home_.Length -or $trimmed[$home_.Length] -in '/', '\')) {
+        $shown = '~' + ($trimmed.Substring($home_.Length) -replace '\\', '/')
+    }
+
+    $projectsFile = Join-Path $HOME '.dotconfigs\zellij\projects.jsonc'
+    $projects = (Get-Content -LiteralPath $projectsFile -Raw -ErrorAction Ignore |
+            ConvertFrom-Json -ErrorAction Ignore).projects
+    foreach ($project in $projects) {
+        if ((& $comparable $project.path) -eq (& $comparable $shown)) {
+            $name = if ($project.name) { $project.name } else { & $leaf $project.path }
+            return & $safe $name
+        }
+    }
+
+    $parent = if ($shown -match '^(.*)[/\\][^/\\]*$') { $Matches[1] } else { '' }
+    $parentName = if ($parent -eq '~') { Split-Path -Leaf $home_ } else { & $leaf $parent }
+    $parentName = (& $safe $parentName).Trim('_')
+    if (-not $parentName) {
+        $parentName = 'root'
+    }
+
+    # FNV-1a, 32 bits. Written in decimal: PowerShell reads 0x811c9dc5 and
+    # 0xffffffff as negative Int32s.
+    $hash = [uint64]2166136261
+    foreach ($byte in [Text.Encoding]::UTF8.GetBytes((& $comparable $shown))) {
+        $hash = (($hash -bxor [uint64]$byte) * [uint64]16777619) -band [uint64]4294967295
+    }
+    '{0}-{1}-{2}' -f (& $safe (& $leaf $shown)), $parentName, $hash.ToString('x8').Substring(0, 4)
+}
+
+<#
+.SYNOPSIS
+    Zellij session for a folder: attach from outside Zellij, switch from
+    inside.
+.DESCRIPTION
+    The session is the one the session picker (prefix s) opens for the folder
+    (Get-ZellijSessionName). Zellij creates it in the folder, with the
+    default layout, when it does not exist, and resurrects it when it has
+    exited.
+.PARAMETER Directory
+    The folder; the current one by default.
+#>
+function zj {
+    param(
+        [Parameter(Position = 0)]
+        [string]$Directory = '.'
+    )
+
+    $folder = (Resolve-Path -LiteralPath $Directory -ErrorAction Stop).ProviderPath
+    $name = Get-ZellijSessionName $folder
+    # A new session starts in the folder zellij is run from.
+    Push-Location -LiteralPath $folder
+    try {
+        if (-not $env:ZELLIJ) {
+            zellij attach --create $name
+            return
+        }
+        # Inside Zellij: switch-session moves this client (the one that last
+        # typed), but does not create the session from the command line, so
+        # it is created in the background first; when it exists already,
+        # Zellij only says so.
+        zellij attach --create-background $name *> $null
+        zellij action switch-session $name
+    } finally {
+        Pop-Location
+    }
+}
+
+<#
+.SYNOPSIS
     psmux (and its tmux alias) with tmux's detach-on-destroy off: when the
     session the client is on ends because its last pane closed, attach to the
     most recently used session left instead of dropping back to this shell.
