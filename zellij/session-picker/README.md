@@ -5,7 +5,13 @@ A Zellij plugin that will list the open sessions and the project folders of
 to the one picked: tmux's project picker (`tmux/scripts/project-picker.sh`),
 running inside Zellij instead of as a chain of processes.
 
-For now it is an empty plugin: it opens, shows its name, and closes on Esc.
+For now it lists the open sessions (newest first, the current one last),
+followed by a fixed sample of folders, in fzf's layout. The pointer moves
+with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc closes it.
+
+The first time it opens, Zellij asks to let it read the application state
+(the sessions). Zellij remembers the answer; if it was no, the picker says
+so above the list, and the plugin manager can grant it later.
 
 ## Use
 

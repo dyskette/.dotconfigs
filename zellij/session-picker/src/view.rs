@@ -3,14 +3,16 @@
 //!
 //! ```text
 //!  project ❯ ──────────────────────────────── 5/5
-//! ▌● dotconfigs              ~/.dotconfigs   ● here
-//!  ● api                     ~/Projects/api
+//! ▌● api
+//!  ● dotconfigs                ● here
 //!  ★ dotconfigs              ~/.dotconfigs
 //!  ▸ web                     ~/Projects/web
 //!  z notes                   ~/notes
 //!
 //!  ● open · ★ project · ▸ root · z zoxide · ctrl-x twice: kill
 //! ```
+//!
+//! Sessions have no path: Zellij does not tell plugins a session's folder.
 //!
 //! The current row is marked as fzf/fzfrc marks it: a green `▌` and bold
 //! text, no background. Zellij draws all `Text` bold unless told otherwise,
@@ -99,6 +101,15 @@ pub fn header_line() -> Text {
         .unbold_all()
 }
 
+/// A line about the list itself (eg. sessions that cannot be read), in place
+/// of rows: dim and italic, so it does not read as an entry.
+pub fn notice_line(message: &str) -> Text {
+    Text::from(format!("   {message}"))
+        .dim_all()
+        .italic_all()
+        .unbold_all()
+}
+
 /// `text` padded with spaces to `width` columns; longer text is kept whole.
 fn pad(text: &str, width: usize) -> String {
     let fill = width.saturating_sub(display_width(text));
@@ -108,7 +119,26 @@ fn pad(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entry::sample;
+
+    fn entry(source: Source, label: &str, path: &str, here: bool) -> Entry {
+        Entry {
+            source,
+            label: label.to_owned(),
+            path: path.to_owned(),
+            here,
+        }
+    }
+
+    /// One row of each kind; the first two are sessions, without paths.
+    fn sample() -> Vec<Entry> {
+        vec![
+            entry(Source::Open, "dotconfigs", "", true),
+            entry(Source::Open, "api", "", false),
+            entry(Source::Project, "dotconfigs", "~/.dotconfigs", false),
+            entry(Source::Root, "web", "~/Projects/web", false),
+            entry(Source::Zoxide, "notes", "~/notes", false),
+        ]
+    }
 
     #[test]
     fn the_prompt_line_fills_the_width_with_the_count_at_the_right() {
@@ -145,7 +175,7 @@ mod tests {
             let before_path = &line.content()[..line.content().find('~').unwrap()];
             display_width(before_path)
         };
-        assert!((1..entries.len()).all(|i| column(i) == column(0)));
+        assert!((3..entries.len()).all(|i| column(i) == column(2)));
     }
 
     #[test]
@@ -153,10 +183,22 @@ mod tests {
         let entries = sample();
         assert!(entry_line(&entries[0], false)
             .content()
-            .ends_with("~/.dotconfigs  ● here"));
-        assert!(entry_line(&entries[1], false)
-            .content()
-            .ends_with("~/Projects/api"));
+            .ends_with("  ● here"));
+        assert!(!entry_line(&entries[1], false).content().contains("here"));
+    }
+
+    #[test]
+    fn a_session_row_is_its_name_alone() {
+        let entries = sample();
+        assert_eq!(
+            entry_line(&entries[1], false).content().trim_end(),
+            " ● api"
+        );
+    }
+
+    #[test]
+    fn a_notice_is_indented_past_the_pointer_and_marker() {
+        assert_eq!(notice_line("no sessions").content(), "   no sessions");
     }
 
     #[test]
