@@ -1,11 +1,12 @@
 # session-picker
 
-A Zellij plugin that will list the open sessions and the project folders of
-[`zellij/projects.jsonc`](../projects.jsonc) in one list, and open or switch
-to the one picked: tmux's project picker (`tmux/scripts/project-picker.sh`),
-running inside Zellij instead of as a chain of processes.
+A Zellij plugin that lists the open sessions and the project folders of
+[`zellij/projects.jsonc`](../projects.jsonc) in one list, and opens or
+switches to the one picked: tmux's project picker
+(`tmux/scripts/project-picker.sh`), running inside Zellij instead of as a
+chain of processes.
 
-For now it lists, in fzf's layout:
+It lists, in fzf's layout:
 
 - the open sessions, newest first, the current one last
 - the declared projects of `projects.jsonc`, those whose `~` folder exists
@@ -30,7 +31,17 @@ character, Ctrl-w a word, Ctrl-u the whole query.
 The pointer moves through the matches with fzf's keys (Up/Down,
 Ctrl-j/k/n/p), back to the top on every new query, and Esc closes it.
 
-The first time it opens, Zellij asks for three permissions in one dialog:
+Enter opens the entry the pointer is on and closes the picker:
+
+- a session: switches to it (the current one: just closes)
+- a folder: switches to its session, or creates it there with the default
+  layout (`slots`, so every tool is already running). Its session is found
+  by name: the declared name, or the folder's own name, with `.`, `:`,
+  spaces, `/` and `\` turned into `_`. Zellij does not tell plugins which
+  folder a session runs in, so unlike tmux's picker, two folders with the
+  same name share one session.
+
+The first time it opens, Zellij asks for four permissions in one dialog:
 
 - read the application state, for the sessions
 - full disk access, to point the plugin's sandbox at the home folder, where
@@ -39,6 +50,7 @@ The first time it opens, Zellij asks for three permissions in one dialog:
   environment: `HOME`, else `USERPROFILE`)
 - run commands, for `zoxide`, which must be on the `PATH` Zellij was
   started with
+- change the application state, to switch to or create a session
 
 Zellij remembers the answer; if it was no, the picker says so above the
 list, and the plugin manager can grant it later. A projects file that cannot

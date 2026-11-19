@@ -1,13 +1,13 @@
-//! Session picker: a Zellij plugin that will list the open sessions and the
-//! project folders of `zellij/projects.jsonc` in one list, and open or switch
-//! to the one picked.
+//! Session picker: a Zellij plugin that lists the open sessions and the
+//! project folders of `zellij/projects.jsonc` in one list, and opens or
+//! switches to the one picked.
 //!
-//! For now it lists the real open sessions, the declared projects and the
-//! roots' folders of projects.jsonc, then zoxide's most frecent folders;
-//! filters them as typed, as fzf does (`filter`); moves the pointer with
-//! fzf's keys (`selection`); and closes on Esc.
+//! It lists the open sessions, the declared projects and the roots' folders
+//! of projects.jsonc, then zoxide's most frecent folders; filters them as
+//! typed, as fzf does (`filter`); moves the pointer with fzf's keys
+//! (`selection`); opens the entry on Enter (`open`); and closes on Esc.
 //!
-//! It asks for three permissions in one dialog:
+//! It asks for four permissions in one dialog:
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
 //!     for the list (`get_session_list`): Zellij only scans for other
 //!     sessions when asked, so the `SessionUpdate` events it sends on its own
@@ -19,9 +19,11 @@
 //!   - RunCommands, to run `zoxide query -l` (`zoxide`). It runs once
 //!     projects.jsonc is read, so its list can leave out the folders listed
 //!     already.
+//!   - ChangeApplicationState, to switch to a session or create one.
 
 mod entry;
 mod filter;
+mod open;
 mod projects;
 mod selection;
 mod view;
@@ -38,8 +40,8 @@ use selection::Move;
 
 /// Shown when the permissions are denied. Zellij remembers the answer, so
 /// the way back is through its plugin manager.
-const DENIED: &str = "Sessions and folders hidden: the picker may not read Zellij's state, \
-                      the disk, or run zoxide";
+const DENIED: &str = "Sessions and folders hidden: the picker may not read or change Zellij's \
+                      state, read the disk, or run zoxide";
 
 /// Marks the `run_command` whose result is zoxide's list.
 const CONTEXT_SOURCE: &str = "source";
@@ -88,6 +90,7 @@ impl ZellijPlugin for State {
             PermissionType::ReadApplicationState,
             PermissionType::FullHdAccess,
             PermissionType::RunCommands,
+            PermissionType::ChangeApplicationState,
         ]);
         subscribe(&[
             EventType::Key,
@@ -171,11 +174,16 @@ impl ZellijPlugin for State {
 }
 
 impl State {
-    /// Esc closes the picker; fzf's keys move the pointer or edit the query.
-    /// Returns whether to render again.
+    /// Esc closes the picker; Enter opens the entry the pointer is on; fzf's
+    /// keys move the pointer or edit the query. Returns whether to render
+    /// again.
     fn handle_key(&mut self, key: &KeyWithModifier) -> bool {
         if is_close_key(key) {
             close_self();
+            return false;
+        }
+        if is_open_key(key) {
+            self.open_selected();
             return false;
         }
         if let Some(direction) = Move::from_key(key) {
@@ -189,6 +197,25 @@ impl State {
             }
             _ => false,
         }
+    }
+
+    /// Switches to the session of the entry the pointer is on, creating it
+    /// when needed (`open::action`), and closes the picker. Nothing happens
+    /// when nothing matches.
+    fn open_selected(&self) {
+        let Some(entry) = self.selected() else {
+            return;
+        };
+        match open::action(entry, &self.sessions) {
+            open::Action::Stay => {}
+            open::Action::Switch(name) => switch_session(Some(&name)),
+            open::Action::Create { name, folder } => {
+                switch_session_with_cwd(Some(&name), Some(folder))
+            }
+        }
+        // Closed last: the switch is sent first, and the picker is not left
+        // floating in the session it switched away from.
+        close_self();
     }
 
     /// The entry the pointer is on.
@@ -346,6 +373,11 @@ fn is_close_key(key: &KeyWithModifier) -> bool {
     key.bare_key == BareKey::Esc && key.key_modifiers.is_empty()
 }
 
+/// Whether `key` opens the entry the pointer is on.
+fn is_open_key(key: &KeyWithModifier) -> bool {
+    key.bare_key == BareKey::Enter && key.key_modifiers.is_empty()
+}
+
 /// The query edit `key` asks for, with fzf's keys: a typed character
 /// (alone, or with Shift for capitals), Backspace, Ctrl-w (the last word)
 /// and Ctrl-u (everything). Other keys with Ctrl or Alt are not text.
@@ -397,6 +429,18 @@ mod tests {
     #[test]
     fn esc_closes_the_picker() {
         assert!(is_close_key(&KeyWithModifier::new(BareKey::Esc)));
+    }
+
+    #[test]
+    fn enter_opens_and_does_not_edit_the_query() {
+        assert!(is_open_key(&KeyWithModifier::new(BareKey::Enter)));
+        assert!(!is_open_key(
+            &KeyWithModifier::new(BareKey::Enter).with_alt_modifier()
+        ));
+        let mut state = with_project();
+        // open_selected's Zellij calls do nothing natively.
+        assert!(!state.update(Event::Key(KeyWithModifier::new(BareKey::Enter))));
+        assert_eq!(state.query, "");
     }
 
     #[test]
