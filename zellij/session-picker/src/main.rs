@@ -2,10 +2,11 @@
 //! project folders of `zellij/projects.jsonc` in one list, and open or switch
 //! to the one picked.
 //!
-//! For now it draws a fixed list in its final layout (`view`), and closes on
-//! Esc.
+//! For now it draws a fixed list in its final layout (`view`), moves the
+//! pointer through it with fzf's keys (`selection`), and closes on Esc.
 
 mod entry;
+mod selection;
 mod view;
 
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ use std::collections::BTreeMap;
 use zellij_tile::prelude::*;
 
 use entry::Entry;
+use selection::Move;
 
 struct State {
     entries: Vec<Entry>,
@@ -37,12 +39,20 @@ impl ZellijPlugin for State {
     }
 
     fn update(&mut self, event: Event) -> bool {
-        if let Event::Key(key) = event {
-            if is_close_key(&key) {
-                close_self();
-            }
+        let Event::Key(key) = event else {
+            return false;
+        };
+        if is_close_key(&key) {
+            close_self();
+            return false;
         }
-        false
+        match Move::from_key(&key) {
+            Some(direction) => {
+                self.current = selection::moved(self.current, self.entries.len(), direction);
+                true
+            }
+            None => false,
+        }
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
@@ -55,12 +65,13 @@ impl ZellijPlugin for State {
             None,
         );
 
-        // The rows between the prompt and the header; the rest are cut off
-        // until the list scrolls.
+        // The rows between the prompt and the header, scrolled so the
+        // pointer's row is one of them.
         let list_rows = rows.saturating_sub(2);
-        for (row, entry) in self.entries.iter().take(list_rows).enumerate() {
-            let line = view::entry_line(entry, row == self.current);
-            print_text_with_coordinates(line, 0, row + 1, Some(cols), None);
+        let shown = selection::visible(self.current, total, list_rows);
+        for (line_number, index) in shown.enumerate() {
+            let line = view::entry_line(&self.entries[index], index == self.current);
+            print_text_with_coordinates(line, 0, line_number + 1, Some(cols), None);
         }
 
         if rows >= 2 {
