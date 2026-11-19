@@ -76,11 +76,16 @@ pub fn sessions(infos: &[SessionInfo]) -> Vec<Entry> {
         .collect()
 }
 
-/// Where the pointer goes when the list changes from `old` to `new`: to the
-/// entry it was on, if it is still there, otherwise the same row, kept
-/// inside the list.
-pub fn follow(old: &[Entry], current: usize, new: &[Entry]) -> usize {
-    old.get(current)
+/// Where the pointer goes when the rows shown change to `new`: to the entry
+/// it was on (`selected`, at row `current`), if it is still shown, otherwise
+/// the same row, kept inside the list.
+pub fn follow<'a>(
+    selected: Option<&Entry>,
+    current: usize,
+    new: impl IntoIterator<Item = &'a Entry>,
+) -> usize {
+    let new: Vec<&Entry> = new.into_iter().collect();
+    selected
         .and_then(|entry| new.iter().position(|candidate| candidate.same_as(entry)))
         .unwrap_or_else(|| current.min(new.len().saturating_sub(1)))
 }
@@ -142,7 +147,7 @@ mod tests {
             session("b", 2, false),
         ]);
         assert_eq!(labels(&new), ["c", "a", "b"]);
-        assert_eq!(follow(&old, 1, &new), 2);
+        assert_eq!(follow(old.get(1), 1, &new), 2);
     }
 
     #[test]
@@ -153,9 +158,12 @@ mod tests {
             session("c", 3, false),
         ]);
         let new = sessions(&[session("a", 1, false), session("c", 3, false)]);
-        assert_eq!(follow(&old, 1, &new), 1);
-        assert_eq!(follow(&old, 2, &sessions(&[session("a", 1, false)])), 0);
-        assert_eq!(follow(&old, 2, &[]), 0);
+        assert_eq!(follow(old.get(1), 1, &new), 1);
+        assert_eq!(
+            follow(old.get(2), 2, &sessions(&[session("a", 1, false)])),
+            0
+        );
+        assert_eq!(follow(old.get(2), 2, &[]), 0);
     }
 
     #[test]

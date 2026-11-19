@@ -30,6 +30,8 @@ const HEADER_COLOR: usize = 1;
 const PROJECT_COLOR: usize = 0;
 const ROOT_COLOR: usize = 1;
 const OPEN_COLOR: usize = 3;
+/// Green in both Everforest themes, as fzf/fzfrc's `hl:green`.
+const MATCH_COLOR: usize = 2;
 
 const PROMPT: &str = " project ❯ ";
 const POINTER: &str = "▌";
@@ -39,37 +41,48 @@ const HEADER: &str = " ● open · ★ project · ▸ root · z zoxide · ctrl-x
 const LABEL_WIDTH: usize = 24;
 const HERE: &str = "● here";
 
-/// The prompt line: the prompt, a dim separator up to the match count, and
-/// the count at the right edge, as fzf's `--info=inline-right` draws it.
-pub fn prompt_line(matched: usize, total: usize, cols: usize) -> Text {
+/// The prompt line: the prompt, the query, a dim separator up to the match
+/// count, and the count at the right edge, as fzf's `--info=inline-right`
+/// draws it. The query is plain, not bold (fzf/fzfrc's `query:-1:regular`).
+pub fn prompt_line(query: &str, matched: usize, total: usize, cols: usize) -> Text {
+    let typed = if query.is_empty() {
+        String::new()
+    } else {
+        format!("{query} ")
+    };
     let count = format!(" {matched}/{total}");
-    let fill = cols.saturating_sub(display_width(PROMPT) + display_width(&count));
-    let line = format!("{PROMPT}{}{count}", SEPARATOR.to_string().repeat(fill));
+    let used = display_width(PROMPT) + display_width(&typed) + display_width(&count);
+    let fill = SEPARATOR.to_string().repeat(cols.saturating_sub(used));
+    let line = format!("{PROMPT}{typed}{fill}{count}");
     let prompt_end = PROMPT.chars().count();
+    let typed_end = prompt_end + typed.chars().count();
     Text::from(line)
         .color_range(PROMPT_COLOR, 0..prompt_end)
-        .dim_range(prompt_end..)
+        .unbold_range(prompt_end..typed_end)
+        .dim_range(typed_end..)
 }
 
 /// One row of the list. Columns: pointer, marker, label (padded), path, and
 /// "● here" for the session the picker was opened from.
-pub fn entry_line(entry: &Entry, current: bool) -> Text {
-    let pointer = if current { POINTER } else { " " };
-    let label = pad(&entry.label, LABEL_WIDTH);
-    let here = if entry.here {
-        format!("  {HERE}")
-    } else {
-        String::new()
+///
+/// `matched` are the characters the query matched, as positions in
+/// `filter::haystack(entry)` (the label, a space, the path): bold green, as
+/// fzf/fzfrc's `hl:green:bold`. They are kept out of the path's dimming and
+/// the row's unbolding, which would otherwise win over them.
+pub fn entry_line(entry: &Entry, current: bool, matched: &[usize]) -> Text {
+    let row = Row::new(entry, current);
+    let highlighted = row.highlighted(entry, matched);
+    let plain = |range: std::ops::Range<usize>| -> Vec<usize> {
+        range.filter(|at| !highlighted.contains(at)).collect()
     };
-    let line = format!(
-        "{pointer}{} {label} {}{here}",
-        entry.source.marker(),
-        entry.path
-    );
-
-    let marker_at = pointer.chars().count();
-    let path_start = marker_at + 2 + label.chars().count() + 1;
-    let path_end = path_start + entry.path.chars().count();
+    let Row {
+        line,
+        marker_at,
+        path_start,
+        path_end,
+        ..
+    } = row;
+    let line_length = line.chars().count();
 
     let mut text = Text::from(line);
     if current {
@@ -81,16 +94,71 @@ pub fn entry_line(entry: &Entry, current: bool) -> Text {
         Source::Root => text.color_range(ROOT_COLOR, marker_at..=marker_at),
         Source::Zoxide => text.dim_range(marker_at..=marker_at),
     };
-    text = text.dim_range(path_start..path_end);
+    text = text.dim_indices(plain(path_start..path_end));
     if entry.here {
         text = text
             .color_range(OPEN_COLOR, path_end..)
             .italic_range(path_end..);
     }
+    if !highlighted.is_empty() {
+        text = text.color_indices(MATCH_COLOR, highlighted.clone());
+    }
     if !current {
-        text = text.unbold_all();
+        text = text.unbold_indices(plain(0..line_length));
     }
     text
+}
+
+/// A row's text and where its parts start, as character positions.
+struct Row {
+    line: String,
+    marker_at: usize,
+    label_start: usize,
+    path_start: usize,
+    path_end: usize,
+}
+
+impl Row {
+    fn new(entry: &Entry, current: bool) -> Self {
+        let pointer = if current { POINTER } else { " " };
+        let label = pad(&entry.label, LABEL_WIDTH);
+        let here = if entry.here {
+            format!("  {HERE}")
+        } else {
+            String::new()
+        };
+        let line = format!(
+            "{pointer}{} {label} {}{here}",
+            entry.source.marker(),
+            entry.path
+        );
+        let marker_at = pointer.chars().count();
+        let label_start = marker_at + 2;
+        let path_start = label_start + label.chars().count() + 1;
+        let path_end = path_start + entry.path.chars().count();
+        Row {
+            line,
+            marker_at,
+            label_start,
+            path_start,
+            path_end,
+        }
+    }
+
+    /// `matched` (positions in `filter::haystack(entry)`: the label, a
+    /// space, the path) as positions in this row.
+    fn highlighted(&self, entry: &Entry, matched: &[usize]) -> Vec<usize> {
+        let label_length = entry.label.chars().count();
+        matched
+            .iter()
+            .filter_map(|&at| match at.checked_sub(label_length + 1) {
+                None if at < label_length => Some(self.label_start + at),
+                None => None, // the space between them
+                Some(in_path) => Some(self.path_start + in_path),
+            })
+            .filter(|&at| at < self.path_end.max(self.label_start + label_length))
+            .collect()
+    }
 }
 
 /// The header, at the bottom: what the markers mean and the keys.
@@ -142,27 +210,61 @@ mod tests {
 
     #[test]
     fn the_prompt_line_fills_the_width_with_the_count_at_the_right() {
-        let line = prompt_line(5, 42, 40);
+        let line = prompt_line("", 5, 42, 40);
         assert_eq!(display_width(line.content()), 40);
         assert!(line.content().starts_with(" project ❯ ─"));
         assert!(line.content().ends_with("─ 5/42"));
     }
 
     #[test]
+    fn the_query_follows_the_prompt() {
+        let line = prompt_line("api", 2, 42, 40);
+        assert_eq!(display_width(line.content()), 40);
+        assert!(line.content().starts_with(" project ❯ api ─"));
+        assert!(line.content().ends_with("─ 2/42"));
+    }
+
+    #[test]
     fn a_narrow_prompt_line_keeps_the_prompt_and_the_count() {
-        let line = prompt_line(5, 42, 3);
+        let line = prompt_line("", 5, 42, 3);
         assert_eq!(line.content(), " project ❯  5/42");
     }
 
     #[test]
     fn the_current_row_has_the_pointer_and_the_others_a_blank() {
         let entries = sample();
-        assert!(entry_line(&entries[1], true)
+        assert!(entry_line(&entries[1], true, &[])
             .content()
             .starts_with("▌● api"));
-        assert!(entry_line(&entries[1], false)
+        assert!(entry_line(&entries[1], false, &[])
             .content()
             .starts_with(" ● api"));
+    }
+
+    /// The characters of `entry`'s row at the positions its `matched`
+    /// haystack positions map to.
+    fn highlighted_text(entry: &Entry, matched: &[usize]) -> String {
+        let row = Row::new(entry, false);
+        let chars: Vec<char> = row.line.chars().collect();
+        row.highlighted(entry, matched)
+            .iter()
+            .map(|&at| chars[at])
+            .collect()
+    }
+
+    #[test]
+    fn matched_characters_map_onto_the_row() {
+        let web = entry(Source::Root, "web", "~/Projects/web", false);
+        // haystack "web ~/Projects/web": "we" in the label, "Proj" in the path.
+        assert_eq!(highlighted_text(&web, &[0, 1, 6, 7, 8, 9]), "weProj");
+        // the space between label and path is not a row position
+        assert_eq!(highlighted_text(&web, &[3]), "");
+    }
+
+    #[test]
+    fn a_session_highlights_in_its_name() {
+        let session = entry(Source::Open, "dotconfigs", "", true);
+        assert_eq!(highlighted_text(&session, &[0, 3]), "dc");
     }
 
     #[test]
@@ -171,7 +273,7 @@ mod tests {
         // The screen column of the path: markers take one column but up to
         // three bytes, so bytes would not line up.
         let column = |i: usize| {
-            let line = entry_line(&entries[i], false);
+            let line = entry_line(&entries[i], false, &[]);
             let before_path = &line.content()[..line.content().find('~').unwrap()];
             display_width(before_path)
         };
@@ -181,17 +283,19 @@ mod tests {
     #[test]
     fn only_the_session_the_picker_was_opened_from_says_here() {
         let entries = sample();
-        assert!(entry_line(&entries[0], false)
+        assert!(entry_line(&entries[0], false, &[])
             .content()
             .ends_with("  ● here"));
-        assert!(!entry_line(&entries[1], false).content().contains("here"));
+        assert!(!entry_line(&entries[1], false, &[])
+            .content()
+            .contains("here"));
     }
 
     #[test]
     fn a_session_row_is_its_name_alone() {
         let entries = sample();
         assert_eq!(
-            entry_line(&entries[1], false).content().trim_end(),
+            entry_line(&entries[1], false, &[]).content().trim_end(),
             " ● api"
         );
     }

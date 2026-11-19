@@ -20,8 +20,15 @@ For now it lists, in fzf's layout:
   roots themselves and the home folder are left out, and the limit counts
   only what is listed
 
-The pointer moves with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc closes
-it.
+Typing filters the list as fzf does (`nucleo-matcher`: fzf's algorithm),
+against each row's name and path: best match first, equal scores in list
+order, matched characters in bold green. Smart case: an all lower case query
+ignores case. fzf's query syntax works (`'exact`, `^start`, `end$`, `!not`,
+several terms separated by spaces), except `|` for or. Backspace deletes a
+character, Ctrl-w a word, Ctrl-u the whole query.
+
+The pointer moves through the matches with fzf's keys (Up/Down,
+Ctrl-j/k/n/p), back to the top on every new query, and Esc closes it.
 
 The first time it opens, Zellij asks for three permissions in one dialog:
 

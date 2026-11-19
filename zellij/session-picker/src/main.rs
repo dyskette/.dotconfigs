@@ -4,7 +4,8 @@
 //!
 //! For now it lists the real open sessions, the declared projects and the
 //! roots' folders of projects.jsonc, then zoxide's most frecent folders;
-//! moves the pointer with fzf's keys (`selection`); and closes on Esc.
+//! filters them as typed, as fzf does (`filter`); moves the pointer with
+//! fzf's keys (`selection`); and closes on Esc.
 //!
 //! It asks for three permissions in one dialog:
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
@@ -20,6 +21,7 @@
 //!     already.
 
 mod entry;
+mod filter;
 mod projects;
 mod selection;
 mod view;
@@ -27,9 +29,11 @@ mod zoxide;
 
 use std::collections::{BTreeMap, HashSet};
 
+use nucleo_matcher::Matcher;
 use zellij_tile::prelude::*;
 
 use entry::Entry;
+use filter::{Edit, Match};
 use selection::Move;
 
 /// Shown when the permissions are denied. Zellij remembers the answer, so
@@ -53,8 +57,14 @@ enum Topic {
 
 #[derive(Default)]
 struct State {
-    /// What the list shows: `sessions`, `projects`, then `zoxide`.
+    /// Every entry: `sessions`, `projects`, then `zoxide`.
     entries: Vec<Entry>,
+    /// What is typed after the prompt.
+    query: String,
+    /// The entries the query matches, as shown, best first.
+    matches: Vec<Match>,
+    /// Kept between filterings: it holds the matcher's buffers.
+    matcher: Matcher,
     sessions: Vec<Entry>,
     /// The folders of projects.jsonc: the projects, then the roots' folders.
     projects: Vec<Entry>,
@@ -64,7 +74,7 @@ struct State {
     zoxide: Vec<Entry>,
     /// How many of zoxide's folders to list (projects.jsonc).
     zoxide_limit: usize,
-    /// The row the pointer is on.
+    /// The row the pointer is on, in `matches`.
     current: usize,
     /// Why something is missing from the list, shown above it.
     notices: BTreeMap<Topic, String>,
@@ -133,14 +143,8 @@ impl ZellijPlugin for State {
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
-        let total = self.entries.len();
-        print_text_with_coordinates(
-            view::prompt_line(total, total, cols),
-            0,
-            0,
-            Some(cols),
-            None,
-        );
+        let prompt = view::prompt_line(&self.query, self.matches.len(), self.entries.len(), cols);
+        print_text_with_coordinates(prompt, 0, 0, Some(cols), None);
 
         // The notices, then the rows, between the prompt and the header,
         // scrolled so the pointer's row is one of them. The notices give way
@@ -152,9 +156,11 @@ impl ZellijPlugin for State {
             first_row += 1;
         }
         let list_rows = rows.saturating_sub(first_row + 1);
-        let shown = selection::visible(self.current, total, list_rows);
-        for (line_number, index) in shown.enumerate() {
-            let line = view::entry_line(&self.entries[index], index == self.current);
+        let shown = selection::visible(self.current, self.matches.len(), list_rows);
+        for (line_number, row) in shown.enumerate() {
+            let found = &self.matches[row];
+            let entry = &self.entries[found.index];
+            let line = view::entry_line(entry, row == self.current, &found.positions);
             print_text_with_coordinates(line, 0, first_row + line_number, Some(cols), None);
         }
 
@@ -165,20 +171,39 @@ impl ZellijPlugin for State {
 }
 
 impl State {
-    /// Esc closes the picker; fzf's keys move the pointer. Returns whether
-    /// to render again.
+    /// Esc closes the picker; fzf's keys move the pointer or edit the query.
+    /// Returns whether to render again.
     fn handle_key(&mut self, key: &KeyWithModifier) -> bool {
         if is_close_key(key) {
             close_self();
             return false;
         }
-        match Move::from_key(key) {
-            Some(direction) => {
-                self.current = selection::moved(self.current, self.entries.len(), direction);
+        if let Some(direction) = Move::from_key(key) {
+            self.current = selection::moved(self.current, self.matches.len(), direction);
+            return true;
+        }
+        match edit_for(key) {
+            Some(edit) if edit.apply(&mut self.query) => {
+                self.refilter();
                 true
             }
-            None => false,
+            _ => false,
         }
+    }
+
+    /// The entry the pointer is on.
+    fn selected(&self) -> Option<&Entry> {
+        self.matches
+            .get(self.current)
+            .map(|found| &self.entries[found.index])
+    }
+
+    /// Matches the entries against a new query. The pointer goes to the top,
+    /// the best match, as in fzf. (When the list changes instead, `rebuild`
+    /// keeps the pointer on its entry.)
+    fn refilter(&mut self) {
+        self.matches = filter::filter(&self.entries, &self.query, &mut self.matcher);
+        self.current = 0;
     }
 
     /// Asks Zellij for every live session and shows them. Also refreshes the
@@ -307,14 +332,38 @@ impl State {
             .chain(&self.zoxide)
             .cloned()
             .collect();
-        self.current = entry::follow(&self.entries, self.current, &entries);
+        // Noted before the list changes: the matches point into the old one.
+        let selected = self.selected().cloned();
         self.entries = entries;
+        self.matches = filter::filter(&self.entries, &self.query, &mut self.matcher);
+        let shown = self.matches.iter().map(|found| &self.entries[found.index]);
+        self.current = entry::follow(selected.as_ref(), self.current, shown);
     }
 }
 
 /// Whether `key` closes the picker.
 fn is_close_key(key: &KeyWithModifier) -> bool {
     key.bare_key == BareKey::Esc && key.key_modifiers.is_empty()
+}
+
+/// The query edit `key` asks for, with fzf's keys: a typed character
+/// (alone, or with Shift for capitals), Backspace, Ctrl-w (the last word)
+/// and Ctrl-u (everything). Other keys with Ctrl or Alt are not text.
+fn edit_for(key: &KeyWithModifier) -> Option<Edit> {
+    let mods = &key.key_modifiers;
+    let ctrl = mods.len() == 1 && mods.contains(&KeyModifier::Ctrl);
+    let plain = mods.is_empty();
+    let shift_only = mods.len() == 1 && mods.contains(&KeyModifier::Shift);
+    match key.bare_key {
+        BareKey::Backspace if plain => Some(Edit::DeleteChar),
+        BareKey::Char('w') if ctrl => Some(Edit::DeleteWord),
+        BareKey::Char('u') if ctrl => Some(Edit::Clear),
+        BareKey::Char(c) if plain && !c.is_control() => Some(Edit::Insert(c)),
+        BareKey::Char(c) if shift_only && !c.is_control() => {
+            Some(Edit::Insert(c.to_uppercase().next().unwrap_or(c)))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -448,7 +497,108 @@ mod tests {
             vec![session("a", 1, false), session("b", 2, false)],
             vec![],
         ));
-        assert_eq!(state.entries[state.current].label, "notes");
+        assert_eq!(state.selected().unwrap().label, "notes");
+    }
+
+    /// The labels of the rows shown, best first.
+    fn shown(state: &State) -> Vec<&str> {
+        state
+            .matches
+            .iter()
+            .map(|found| state.entries[found.index].label.as_str())
+            .collect()
+    }
+
+    fn typed(state: &mut State, text: &str) {
+        for c in text.chars() {
+            state.update(Event::Key(KeyWithModifier::new(BareKey::Char(c))));
+        }
+    }
+
+    /// Sessions `api` and `web`, the project `dotconfigs`, zoxide's `notes`.
+    fn with_everything() -> State {
+        let mut state = with_project();
+        state.update(zoxide_result("/opt/notes\n"));
+        state.update(Event::SessionUpdate(
+            vec![session("api", 2, false), session("web", 1, false)],
+            vec![],
+        ));
+        state
+    }
+
+    #[test]
+    fn typing_narrows_the_list_and_puts_the_pointer_on_the_best_match() {
+        let mut state = with_everything();
+        assert_eq!(shown(&state), ["web", "api", "dotconfigs", "notes"]);
+        state.current = 3;
+        typed(&mut state, "ap");
+        assert_eq!(shown(&state), ["api"]);
+        assert_eq!(state.current, 0);
+        assert_eq!(state.query, "ap");
+    }
+
+    #[test]
+    fn deleting_widens_the_list_again() {
+        let mut state = with_everything();
+        typed(&mut state, "ap");
+        state.update(Event::Key(KeyWithModifier::new(BareKey::Backspace)));
+        state.update(Event::Key(KeyWithModifier::new(BareKey::Backspace)));
+        assert_eq!(shown(&state).len(), 4);
+        typed(&mut state, "zzz");
+        assert!(shown(&state).is_empty());
+        state.update(Event::Key(
+            KeyWithModifier::new(BareKey::Char('u')).with_ctrl_modifier(),
+        ));
+        assert_eq!(state.query, "");
+        assert_eq!(shown(&state).len(), 4);
+    }
+
+    #[test]
+    fn the_pointer_moves_through_the_matches_only() {
+        let mut state = with_everything();
+        typed(&mut state, "o"); // dotconfigs, notes
+        assert_eq!(shown(&state).len(), 2);
+        let down = Event::Key(KeyWithModifier::new(BareKey::Down));
+        state.update(down.clone());
+        state.update(down);
+        assert_eq!(state.current, 0, "wraps around within the matches");
+    }
+
+    #[test]
+    fn the_list_changing_keeps_the_query_and_the_pointer_on_its_entry() {
+        let mut state = with_everything();
+        typed(&mut state, "o");
+        state.current = 1;
+        let pointed = state.selected().unwrap().label.clone();
+        state.update(Event::SessionUpdate(vec![session("new", 0, false)], vec![]));
+        assert_eq!(state.query, "o");
+        assert_eq!(state.selected().unwrap().label, pointed);
+    }
+
+    #[test]
+    fn keys_become_query_edits_as_in_fzf() {
+        let key = |bare| KeyWithModifier::new(bare);
+        assert_eq!(edit_for(&key(BareKey::Char('a'))), Some(Edit::Insert('a')));
+        assert_eq!(edit_for(&key(BareKey::Char(' '))), Some(Edit::Insert(' ')));
+        assert_eq!(
+            edit_for(&key(BareKey::Char('a')).with_shift_modifier()),
+            Some(Edit::Insert('A'))
+        );
+        assert_eq!(edit_for(&key(BareKey::Backspace)), Some(Edit::DeleteChar));
+        assert_eq!(
+            edit_for(&key(BareKey::Char('w')).with_ctrl_modifier()),
+            Some(Edit::DeleteWord)
+        );
+        assert_eq!(
+            edit_for(&key(BareKey::Char('u')).with_ctrl_modifier()),
+            Some(Edit::Clear)
+        );
+        assert_eq!(
+            edit_for(&key(BareKey::Char('x')).with_ctrl_modifier()),
+            None
+        );
+        assert_eq!(edit_for(&key(BareKey::Char('a')).with_alt_modifier()), None);
+        assert_eq!(edit_for(&key(BareKey::Enter)), None);
     }
 
     // A granted permission reads the sessions and the projects, which only a

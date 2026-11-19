@@ -18,6 +18,9 @@ zellij-tile = "0.46.0"
 # projects.jsonc: JSON with comments, straight into serde types.
 jsonc-parser = { version = "0.34", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
+# Filtering: fzf's algorithm and query syntax ('exact, ^start, end$, !not;
+# not | for or). Single-threaded, unlike nucleo, which wasm cannot run.
+nucleo-matcher = "0.3"
 
 [profile.release]
 opt-level = "s"
