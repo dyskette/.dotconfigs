@@ -2,14 +2,32 @@
 //! project folders of `zellij/projects.jsonc` in one list, and open or switch
 //! to the one picked.
 //!
-//! For now an empty plugin: it opens, shows its name, and closes on Esc.
+//! For now it draws a fixed list in its final layout (`view`), and closes on
+//! Esc.
+
+mod entry;
+mod view;
 
 use std::collections::BTreeMap;
 
 use zellij_tile::prelude::*;
 
-#[derive(Default)]
-struct State;
+use entry::Entry;
+
+struct State {
+    entries: Vec<Entry>,
+    /// The row the pointer is on.
+    current: usize,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            entries: entry::sample(),
+            current: 0,
+        }
+    }
+}
 
 register_plugin!(State);
 
@@ -27,10 +45,27 @@ impl ZellijPlugin for State {
         false
     }
 
-    fn render(&mut self, _rows: usize, _cols: usize) {
-        println!("session picker");
-        println!();
-        println!("Esc to close");
+    fn render(&mut self, rows: usize, cols: usize) {
+        let total = self.entries.len();
+        print_text_with_coordinates(
+            view::prompt_line(total, total, cols),
+            0,
+            0,
+            Some(cols),
+            None,
+        );
+
+        // The rows between the prompt and the header; the rest are cut off
+        // until the list scrolls.
+        let list_rows = rows.saturating_sub(2);
+        for (row, entry) in self.entries.iter().take(list_rows).enumerate() {
+            let line = view::entry_line(entry, row == self.current);
+            print_text_with_coordinates(line, 0, row + 1, Some(cols), None);
+        }
+
+        if rows >= 2 {
+            print_text_with_coordinates(view::header_line(), 0, rows - 1, Some(cols), None);
+        }
     }
 }
 
@@ -51,6 +86,8 @@ mod tests {
     #[test]
     fn other_keys_do_not() {
         assert!(!is_close_key(&KeyWithModifier::new(BareKey::Char('q'))));
-        assert!(!is_close_key(&KeyWithModifier::new(BareKey::Esc).with_ctrl_modifier()));
+        assert!(!is_close_key(
+            &KeyWithModifier::new(BareKey::Esc).with_ctrl_modifier()
+        ));
     }
 }
