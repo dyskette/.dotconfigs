@@ -86,8 +86,9 @@ line and column, and so is zoxide failing.
 
 ## Use
 
-`prefix S` opens it, floating (`zellij/config.kdl`; `prefix s` stays Zellij's
-session manager until the picker replaces it). Zellij loads it from
+`prefix s` opens it, floating, as `prefix s` opened tmux's picker
+(`zellij/config.kdl`; `prefix S` opens Zellij's own session manager, for
+exited sessions and renaming). Zellij loads it from
 `~/.local/share/zellij/bin/session-picker.wasm`, through the `session-picker`
 alias.
 

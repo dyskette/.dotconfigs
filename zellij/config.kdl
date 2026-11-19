@@ -96,19 +96,20 @@ keybinds clear-defaults=true {
         bind "8" { GoToTab 8; SwitchToMode "Normal"; }
         bind "9" { GoToTab 9; SwitchToMode "Normal"; }
 
-        // Sessions: for now Zellij's own session manager, a plugin running
-        // inside Zellij (nothing is started per keypress). The session
-        // picker (zellij/session-picker) is on S while it is being built,
-        // and takes s once it does what tmux's project picker does.
+        // Sessions: the session picker (zellij/session-picker), tmux's
+        // project picker as a plugin running inside Zellij (nothing is
+        // started per keypress). S keeps Zellij's own session manager, which
+        // tmux did not have, for what the picker does not do: exited
+        // sessions to resurrect, renaming.
         bind "s" {
-            LaunchOrFocusPlugin "session-manager" {
+            LaunchOrFocusPlugin "session-picker" {
                 floating true
                 move_to_focused_tab true
             };
             SwitchToMode "Normal"
         }
         bind "S" {
-            LaunchOrFocusPlugin "session-picker" {
+            LaunchOrFocusPlugin "session-manager" {
                 floating true
                 move_to_focused_tab true
             };
