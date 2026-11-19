@@ -37,20 +37,25 @@ Ctrl-j/k/n/p), back to the top on every new query, and Esc closes it.
 Enter opens the entry the pointer is on and closes the picker:
 
 - a session: switches to it (the current one: just closes)
-- a folder: switches to its session, or creates it there with the default
-  layout (`slots`, so every tool is already running). Its session is, in
-  order:
-  1. the session, running or exited, whose folder it is, whatever its name
-  2. the session named after it (the declared name, or the folder's own
-     name, with `.`, `:`, spaces, `/` and `\` turned into `_`), when that
-     session's folder is unknown or inside this one
-  3. otherwise a session with the parent folder's name in front, as tmux's
-     picker named it: `Projects_web`, then `Projects_web_2`, and so on (the
-     home folder's name for a folder right inside it)
+- a folder: switches to its session (resurrecting it if it has exited), or
+  creates it there with the default layout (`slots`, so every tool is
+  already running)
 
-  Zellij records a session's folder where it starts, then moves it to the
-  folder of the focused pane whenever that changes. A shell that `cd`s into
-  another project's folder makes its session that project's session.
+A folder's session name comes from the folder alone (`src/naming.rs`), so
+pwsh's `zj` names the same session without asking Zellij or the picker:
+
+- a project of `projects.jsonc`: its declared name, or its folder's name
+- any other folder: `name-parent-hash`, the folder's name, its parent
+  folder's name, and 4 hex digits of a hash of its `~` path, so two folders
+  with the same name never share a session: `~/Projects/web` is
+  `web-Projects-0897` on every machine (the home folder's name is the parent
+  of a folder right inside it)
+
+Inside a name, `.`, `:`, spaces, `/` and `\` become `_`. `zj [folder]` (the current one by
+default) opens the same session from pwsh: it attaches from outside Zellij,
+and switches from inside. The rule is written twice, in Rust and in pwsh
+(`Get-ZellijSessionName`); a test pins names both give, so change both
+together.
 
 Right of the list, in a pane at least 60 columns wide, is a preview of the
 folder the pointer is on (a session's: its folder), as tmux's picker showed

@@ -84,26 +84,35 @@ mod tests {
         }
     }
 
-    fn known(name: &str, folder: Option<&str>, here: bool) -> Known {
+    fn known(name: &str, here: bool) -> Known {
         Known {
             name: name.to_owned(),
-            folder: folder.map(str::to_owned),
             here,
         }
     }
 
+    /// The session of the root folder ~/Projects/NAME.
+    fn of(name: &str) -> String {
+        crate::naming::folder_session(&format!("~/Projects/{name}"), None)
+    }
+
     fn sessions() -> Vec<Known> {
         vec![
-            known("api", Some("~/Projects/api"), false),
-            known("old", Some("~/Projects/old"), false), // exited
-            known("dotconfigs", Some("~/.dotconfigs"), true),
+            known("api", false),
+            known(&of("api"), false),
+            known(&of("old"), false), // exited
+            known("dotconfigs", true),
         ]
     }
 
-    const RUNNING: [&str; 2] = ["api", "dotconfigs"];
+    fn running() -> Vec<String> {
+        vec!["api".to_owned(), of("api"), "dotconfigs".to_owned()]
+    }
 
     fn press_on(entry: &Entry, asked: Option<&str>) -> Press {
-        press(Some(entry), &sessions(), &RUNNING, None, asked)
+        let running = running();
+        let running: Vec<&str> = running.iter().map(String::as_str).collect();
+        press(Some(entry), &sessions(), &running, None, asked)
     }
 
     #[test]
@@ -127,7 +136,7 @@ mod tests {
     #[test]
     fn a_folder_kills_its_running_session() {
         let folder = entry(Source::Root, "api", "~/Projects/api", false);
-        assert_eq!(press_on(&folder, Some("api")), Press::Kill("api".into()));
+        assert_eq!(press_on(&folder, Some(&of("api"))), Press::Kill(of("api")));
     }
 
     #[test]
@@ -137,7 +146,7 @@ mod tests {
         assert_eq!(press_on(&new, None), none);
         let exited = entry(Source::Root, "old", "~/Projects/old", false);
         assert_eq!(press_on(&exited, None), none);
-        assert_eq!(press(None, &sessions(), &RUNNING, None, None), none);
+        assert_eq!(press(None, &sessions(), &[], None, None), none);
     }
 
     #[test]

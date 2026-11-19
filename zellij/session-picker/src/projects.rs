@@ -267,13 +267,6 @@ pub fn comparable(path: &str) -> String {
     path.replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
-/// Whether folder `path` is folder `base` or inside it (both in any form;
-/// compared as `comparable`).
-pub fn within(path: &str, base: &str) -> bool {
-    let (path, base) = (comparable(path), comparable(base));
-    path == base || path.starts_with(&format!("{base}/"))
-}
-
 /// An absolute `path` as the list shows folders: a `~` path when it is the
 /// home folder or inside it (compared ignoring ASCII case and separators, as
 /// Windows compares paths), otherwise as given; without a trailing separator
@@ -589,14 +582,6 @@ mod tests {
             "~/x"
         );
         assert_eq!(display_path("/opt/x", None), "/opt/x");
-    }
-
-    #[test]
-    fn a_folder_is_within_itself_and_its_parents_only() {
-        assert!(within("~/Projects/web", "~/projects/web/"));
-        assert!(within("~\\Projects\\web\\src", "~/Projects/web"));
-        assert!(!within("~/Projects/webapp", "~/Projects/web"));
-        assert!(!within("~/Projects", "~/Projects/web"));
     }
 
     #[test]

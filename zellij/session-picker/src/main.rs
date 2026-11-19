@@ -29,6 +29,7 @@ mod entry;
 mod facts;
 mod filter;
 mod kill;
+mod naming;
 mod open;
 mod preview;
 mod projects;
@@ -403,7 +404,6 @@ impl State {
     fn known(&self) -> Vec<open::Known> {
         let running = self.sessions.iter().map(|session| open::Known {
             name: session.label.clone(),
-            folder: (!session.path.is_empty()).then(|| session.path.clone()),
             here: session.here,
         });
         let mut exited: Vec<(&String, &facts::Facts)> = self
@@ -412,9 +412,8 @@ impl State {
             .filter(|(name, _)| !self.sessions.iter().any(|s| &s.label == *name))
             .collect();
         exited.sort_by_key(|(_, facts)| facts.last_used_secs_ago);
-        let exited = exited.into_iter().map(|(name, facts)| open::Known {
+        let exited = exited.into_iter().map(|(name, _)| open::Known {
             name: name.clone(),
-            folder: facts.folder.clone(),
             here: false,
         });
         running.chain(exited).collect()
@@ -882,19 +881,8 @@ mod tests {
         assert!(state.update(facts));
         assert_eq!(shown(&state), ["api", "web", "dotconfigs", "notes"]);
         assert_eq!(state.entries[0].path, "/opt/api");
-        let known: Vec<(String, Option<String>)> = state
-            .known()
-            .into_iter()
-            .map(|k| (k.name, k.folder))
-            .collect();
-        assert_eq!(
-            known,
-            [
-                ("api".to_owned(), Some("/opt/api".to_owned())),
-                ("web".to_owned(), Some("/opt/web".to_owned())),
-                ("old".to_owned(), Some("/opt/old".to_owned())),
-            ]
-        );
+        let known: Vec<String> = state.known().into_iter().map(|k| k.name).collect();
+        assert_eq!(known, ["api", "web", "old"]);
     }
 
     #[test]
