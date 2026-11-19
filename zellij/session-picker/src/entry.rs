@@ -76,13 +76,10 @@ pub fn sessions(infos: &[SessionInfo]) -> Vec<Entry> {
         .collect()
 }
 
-/// The roots' folders and zoxide's, fixed until they are read: one of each.
-/// The declared projects are read already (`projects`).
+/// zoxide's folders, fixed until they are read. The projects and the roots'
+/// folders are read already (`projects`).
 pub fn sample_folders() -> Vec<Entry> {
-    vec![
-        Entry::new(Source::Root, "web", "~/Projects/web"),
-        Entry::new(Source::Zoxide, "notes", "~/notes"),
-    ]
+    vec![Entry::new(Source::Zoxide, "notes", "~/notes")]
 }
 
 /// Where the pointer goes when the list changes from `old` to `new`: to the
@@ -137,7 +134,7 @@ mod tests {
     #[test]
     fn each_folder_source_has_its_marker() {
         let markers: String = sample_folders().iter().map(|e| e.source.marker()).collect();
-        assert_eq!(markers, "▸z");
+        assert_eq!(markers, "z");
     }
 
     #[test]

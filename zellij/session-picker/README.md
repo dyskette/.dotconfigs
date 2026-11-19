@@ -5,11 +5,20 @@ A Zellij plugin that will list the open sessions and the project folders of
 to the one picked: tmux's project picker (`tmux/scripts/project-picker.sh`),
 running inside Zellij instead of as a chain of processes.
 
-For now it lists the open sessions (newest first, the current one last),
-the declared projects of `projects.jsonc` (those whose `~` folder exists on
-this machine), then a fixed sample of root and zoxide folders, in fzf's
-layout. The pointer moves with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc
-closes it.
+For now it lists, in fzf's layout:
+
+- the open sessions, newest first, the current one last
+- the declared projects of `projects.jsonc`, those whose `~` folder exists
+  on this machine
+- the folders inside each of its roots, down to the root's depth, sorted
+  ignoring case; hidden folders (a leading dot) and links are left out, as
+  fd leaves them out for tmux's picker, and a folder that is already a
+  project is not listed again. Roots outside the home folder cannot be
+  reached from the plugin's sandbox, and are reported above the list.
+- a fixed sample zoxide folder, until zoxide is read
+
+The pointer moves with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc closes
+it.
 
 The first time it opens, Zellij asks for two permissions in one dialog:
 

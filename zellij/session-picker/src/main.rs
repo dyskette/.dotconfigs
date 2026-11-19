@@ -2,9 +2,9 @@
 //! project folders of `zellij/projects.jsonc` in one list, and open or switch
 //! to the one picked.
 //!
-//! For now it lists the real open sessions, the declared projects of
-//! projects.jsonc, then fixed samples for the roots and zoxide; moves the
-//! pointer with fzf's keys (`selection`); and closes on Esc.
+//! For now it lists the real open sessions, the declared projects and the
+//! roots' folders of projects.jsonc, then a fixed sample for zoxide; moves
+//! the pointer with fzf's keys (`selection`); and closes on Esc.
 //!
 //! It asks for two permissions in one dialog:
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
@@ -22,7 +22,6 @@ mod selection;
 mod view;
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use zellij_tile::prelude::*;
 
@@ -40,14 +39,16 @@ enum Topic {
     Permission,
     Sessions,
     Projects,
+    Roots,
 }
 
 struct State {
     /// What the list shows: `sessions`, `projects`, then `samples`.
     entries: Vec<Entry>,
     sessions: Vec<Entry>,
+    /// The folders of projects.jsonc: the projects, then the roots' folders.
     projects: Vec<Entry>,
-    /// The roots' and zoxide's folders, fixed until they are read.
+    /// zoxide's folders, fixed until they are read.
     samples: Vec<Entry>,
     /// The row the pointer is on.
     current: usize,
@@ -203,26 +204,44 @@ impl State {
         }
     }
 
-    /// Reads projects.jsonc, now in reach through `/host`.
+    /// Reads projects.jsonc and lists its projects and roots, now in reach
+    /// through `/host`.
     fn read_projects(&mut self) {
         let result = projects::in_host(projects::FILE)
             .ok_or_else(|| "it is not in the home folder".to_owned())
             .and_then(|at| std::fs::read_to_string(&at).map_err(|e| e.to_string()))
-            .and_then(|text| projects::parse(&text, Path::exists));
+            .and_then(|text| projects::read(&text, &projects::Host));
         match result {
-            Ok(entries) => {
+            Ok(folders) => {
                 self.notices.remove(&Topic::Projects);
-                self.projects = entries;
+                self.projects = folders.entries;
+                self.note_unreachable_roots(&folders.unreachable_roots);
             }
             Err(error) => {
                 self.notices.insert(
                     Topic::Projects,
                     format!("{} could not be read: {error}", projects::FILE),
                 );
+                self.notices.remove(&Topic::Roots);
                 self.projects.clear();
             }
         }
         self.rebuild();
+    }
+
+    /// Notes the roots the sandbox cannot reach (outside the home folder).
+    fn note_unreachable_roots(&mut self, roots: &[String]) {
+        if roots.is_empty() {
+            self.notices.remove(&Topic::Roots);
+        } else {
+            self.notices.insert(
+                Topic::Roots,
+                format!(
+                    "Roots outside the home folder are not listed: {}",
+                    roots.join(", ")
+                ),
+            );
+        }
     }
 
     /// Lists the sessions, the projects, then the samples, keeping the
@@ -288,7 +307,7 @@ mod tests {
 
     #[test]
     fn before_anything_is_read_only_the_samples_are_listed() {
-        assert_eq!(labels(&State::default()), ["web", "notes"]);
+        assert_eq!(labels(&State::default()), ["notes"]);
     }
 
     #[test]
@@ -302,17 +321,14 @@ mod tests {
             vec![],
         );
         assert!(state.update(update));
-        assert_eq!(
-            labels(&state),
-            ["api", "here", "dotconfigs", "web", "notes"]
-        );
+        assert_eq!(labels(&state), ["api", "here", "dotconfigs", "notes"]);
     }
 
     #[test]
     fn the_pointer_stays_on_its_entry_across_updates() {
         let mut state = State::default();
         state.update(Event::SessionUpdate(vec![session("a", 1, false)], vec![]));
-        state.current = 2; // "notes"
+        state.current = 1; // "notes"
         state.update(Event::SessionUpdate(
             vec![session("a", 1, false), session("b", 2, false)],
             vec![],
@@ -330,7 +346,17 @@ mod tests {
             state.notices.get(&Topic::Permission).map(String::as_str),
             Some(DENIED)
         );
-        assert_eq!(labels(&state), ["web", "notes"]);
+        assert_eq!(labels(&state), ["notes"]);
+    }
+
+    #[test]
+    fn roots_outside_the_home_folder_are_noted_and_cleared() {
+        let mut state = State::default();
+        state.note_unreachable_roots(&["D:\\src".to_owned()]);
+        let notice = state.notices.get(&Topic::Roots).unwrap();
+        assert!(notice.contains("D:\\src"), "{notice}");
+        state.note_unreachable_roots(&[]);
+        assert!(!state.notices.contains_key(&Topic::Roots));
     }
 
     #[test]
