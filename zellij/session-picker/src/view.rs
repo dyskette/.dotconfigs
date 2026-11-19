@@ -12,8 +12,6 @@
 //!  ● open · ★ project · ▸ root · z zoxide · ctrl-x twice: kill
 //! ```
 //!
-//! Sessions have no path: Zellij does not tell plugins a session's folder.
-//!
 //! The current row is marked as fzf/fzfrc marks it: a green `▌` and bold
 //! text, no background. Zellij draws all `Text` bold unless told otherwise,
 //! so every other row is unbolded instead.
@@ -41,20 +39,29 @@ const HEADER: &str = " ● open · ★ project · ▸ root · z zoxide · ctrl-x
 const LABEL_WIDTH: usize = 24;
 const HERE: &str = "● here";
 
-/// The prompt line: the prompt, the query, a dim separator up to the match
-/// count, and the count at the right edge, as fzf's `--info=inline-right`
-/// draws it. The query is plain, not bold (fzf/fzfrc's `query:-1:regular`).
-pub fn prompt_line(query: &str, matched: usize, total: usize, cols: usize) -> Text {
+/// The prompt line: the prompt (`asking`, when the picker asks something,
+/// as tmux's picker changed fzf's prompt), the query, a dim separator up to
+/// the match count, and the count at the right edge, as fzf's
+/// `--info=inline-right` draws it. The query is plain, not bold
+/// (fzf/fzfrc's `query:-1:regular`).
+pub fn prompt_line(
+    asking: Option<&str>,
+    query: &str,
+    matched: usize,
+    total: usize,
+    cols: usize,
+) -> Text {
+    let prompt = asking.unwrap_or(PROMPT);
     let typed = if query.is_empty() {
         String::new()
     } else {
         format!("{query} ")
     };
     let count = format!(" {matched}/{total}");
-    let used = display_width(PROMPT) + display_width(&typed) + display_width(&count);
+    let used = display_width(prompt) + display_width(&typed) + display_width(&count);
     let fill = SEPARATOR.to_string().repeat(cols.saturating_sub(used));
-    let line = format!("{PROMPT}{typed}{fill}{count}");
-    let prompt_end = PROMPT.chars().count();
+    let line = format!("{prompt}{typed}{fill}{count}");
+    let prompt_end = prompt.chars().count();
     let typed_end = prompt_end + typed.chars().count();
     Text::from(line)
         .color_range(PROMPT_COLOR, 0..prompt_end)
@@ -197,7 +204,7 @@ mod tests {
         }
     }
 
-    /// One row of each kind; the first two are sessions, without paths.
+    /// One row of each kind; the first two are sessions, without folders.
     fn sample() -> Vec<Entry> {
         vec![
             entry(Source::Open, "dotconfigs", "", true),
@@ -210,7 +217,7 @@ mod tests {
 
     #[test]
     fn the_prompt_line_fills_the_width_with_the_count_at_the_right() {
-        let line = prompt_line("", 5, 42, 40);
+        let line = prompt_line(None, "", 5, 42, 40);
         assert_eq!(display_width(line.content()), 40);
         assert!(line.content().starts_with(" project ❯ ─"));
         assert!(line.content().ends_with("─ 5/42"));
@@ -218,15 +225,22 @@ mod tests {
 
     #[test]
     fn the_query_follows_the_prompt() {
-        let line = prompt_line("api", 2, 42, 40);
+        let line = prompt_line(None, "api", 2, 42, 40);
         assert_eq!(display_width(line.content()), 40);
         assert!(line.content().starts_with(" project ❯ api ─"));
         assert!(line.content().ends_with("─ 2/42"));
     }
 
     #[test]
+    fn a_question_takes_the_prompts_place() {
+        let line = prompt_line(Some(" kill api? ctrl-x again ❯ "), "", 5, 42, 40);
+        assert_eq!(display_width(line.content()), 40);
+        assert!(line.content().starts_with(" kill api? ctrl-x again ❯ ─"));
+    }
+
+    #[test]
     fn a_narrow_prompt_line_keeps_the_prompt_and_the_count() {
-        let line = prompt_line("", 5, 42, 3);
+        let line = prompt_line(None, "", 5, 42, 3);
         assert_eq!(line.content(), " project ❯  5/42");
     }
 

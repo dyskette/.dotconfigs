@@ -5,7 +5,8 @@
 //! It lists the open sessions, the declared projects and the roots' folders
 //! of projects.jsonc, then zoxide's most frecent folders; filters them as
 //! typed, as fzf does (`filter`); moves the pointer with fzf's keys
-//! (`selection`); opens the entry on Enter (`open`); and closes on Esc.
+//! (`selection`); opens the entry on Enter (`open`); kills its session on
+//! Ctrl-x pressed twice (`kill`); and closes on Esc.
 //!
 //! It asks for four permissions in one dialog:
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
@@ -21,11 +22,12 @@
 //!   - RunCommands, to run `zoxide query -l` (`zoxide`). It runs once
 //!     projects.jsonc is read, so its list can leave out the folders listed
 //!     already.
-//!   - ChangeApplicationState, to switch to a session or create one.
+//!   - ChangeApplicationState, to switch to, create or kill a session.
 
 mod entry;
 mod facts;
 mod filter;
+mod kill;
 mod open;
 mod projects;
 mod selection;
@@ -87,6 +89,10 @@ struct State {
     zoxide_limit: usize,
     /// The row the pointer is on, in `matches`.
     current: usize,
+    /// What the prompt says instead of the usual, after a Ctrl-x.
+    asking: Option<String>,
+    /// The session the last Ctrl-x asked about, while the prompt asks.
+    asked: Option<String>,
     /// Why something is missing from the list, shown above it.
     notices: BTreeMap<Topic, String>,
 }
@@ -168,7 +174,13 @@ impl ZellijPlugin for State {
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
-        let prompt = view::prompt_line(&self.query, self.matches.len(), self.entries.len(), cols);
+        let prompt = view::prompt_line(
+            self.asking.as_deref(),
+            &self.query,
+            self.matches.len(),
+            self.entries.len(),
+            cols,
+        );
         print_text_with_coordinates(prompt, 0, 0, Some(cols), None);
 
         // The notices, then the rows, between the prompt and the header,
@@ -204,6 +216,14 @@ impl State {
             close_self();
             return false;
         }
+        if is_kill_key(key) {
+            self.press_kill();
+            return true;
+        }
+        // Any other key puts the usual prompt back, as moving does in tmux's
+        // picker: a second Ctrl-x must follow the first.
+        let was_asking = self.asking.take().is_some();
+        self.asked = None;
         if is_open_key(key) {
             self.open_selected();
             return false;
@@ -217,7 +237,7 @@ impl State {
                 self.refilter();
                 true
             }
-            _ => false,
+            _ => was_asking,
         }
     }
 
@@ -242,6 +262,35 @@ impl State {
         // Closed last: the switch is sent first, and the picker is not left
         // floating in the session it switched away from.
         close_self();
+    }
+
+    /// Ctrl-x: asks about the session of the entry the pointer is on, or
+    /// kills it when it was asked about by the press before (`kill`).
+    fn press_kill(&mut self) {
+        let home = projects::home();
+        let home_name = home
+            .as_deref()
+            .map(|home| projects::folder_name(&home.to_string_lossy()));
+        let running: Vec<&str> = self.sessions.iter().map(|s| s.label.as_str()).collect();
+        let press = kill::press(
+            self.selected(),
+            &self.known(),
+            &running,
+            home_name.as_deref(),
+            self.asked.as_deref(),
+        );
+        self.asking = press.prompt();
+        self.asked = None;
+        match press {
+            kill::Press::Ask(name) => self.asked = Some(name),
+            kill::Press::Refuse(_) => {}
+            kill::Press::Kill(name) => match kill_sessions(&[name.as_str()]) {
+                Ok(()) => self.read_sessions(),
+                Err(error) => {
+                    self.asking = Some(format!(" {name} could not be killed: {error} ❯ "));
+                }
+            },
+        }
     }
 
     /// Every session the picker knows of, most recently used first: the
@@ -434,6 +483,13 @@ fn is_close_key(key: &KeyWithModifier) -> bool {
     key.bare_key == BareKey::Esc && key.key_modifiers.is_empty()
 }
 
+/// Whether `key` kills the session of the entry the pointer is on.
+fn is_kill_key(key: &KeyWithModifier) -> bool {
+    key.bare_key == BareKey::Char('x')
+        && key.key_modifiers.len() == 1
+        && key.key_modifiers.contains(&KeyModifier::Ctrl)
+}
+
 /// Whether `key` opens the entry the pointer is on.
 fn is_open_key(key: &KeyWithModifier) -> bool {
     key.bare_key == BareKey::Enter && key.key_modifiers.is_empty()
@@ -502,6 +558,31 @@ mod tests {
         // open_selected's Zellij calls do nothing natively.
         assert!(!state.update(Event::Key(KeyWithModifier::new(BareKey::Enter))));
         assert_eq!(state.query, "");
+    }
+
+    #[test]
+    fn ctrl_x_asks_in_the_prompt_and_another_key_puts_it_back() {
+        let mut state = with_everything();
+        state.current = 0; // web
+        let ctrl_x = Event::Key(KeyWithModifier::new(BareKey::Char('x')).with_ctrl_modifier());
+        assert!(state.update(ctrl_x));
+        assert_eq!(state.asking.as_deref(), Some(" kill web? ctrl-x again ❯ "));
+        assert_eq!(state.asked.as_deref(), Some("web"));
+        assert_eq!(state.query, "");
+        assert!(state.update(Event::Key(KeyWithModifier::new(BareKey::Down))));
+        assert_eq!(
+            (state.asking.as_deref(), state.asked.as_deref()),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn ctrl_x_on_a_folder_without_a_session_says_so() {
+        let mut state = with_project();
+        let ctrl_x = Event::Key(KeyWithModifier::new(BareKey::Char('x')).with_ctrl_modifier());
+        state.update(ctrl_x);
+        assert_eq!(state.asking.as_deref(), Some(" no session here ❯ "));
+        assert_eq!(state.asked, None);
     }
 
     #[test]

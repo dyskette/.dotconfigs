@@ -52,6 +52,14 @@ Enter opens the entry the pointer is on and closes the picker:
   folder of the focused pane whenever that changes. A shell that `cd`s into
   another project's folder makes its session that project's session.
 
+Ctrl-x kills the session of the entry the pointer is on, asked twice as in
+tmux's picker: the first press turns the prompt into `kill NAME? ctrl-x
+again`, a second one kills it, and any other key puts the prompt back. On a
+folder it kills the running session Enter would switch to. The session you
+are in is refused (the picker would go down with it), and so is an entry
+with no running session. Sessions created while the picker is open are not
+in its list until it is opened again.
+
 The first time it opens, Zellij asks for four permissions in one dialog:
 
 - read the application state, for the sessions, their folders and when they
@@ -62,7 +70,7 @@ The first time it opens, Zellij asks for four permissions in one dialog:
   environment: `HOME`, else `USERPROFILE`)
 - run commands, for `zoxide`, which must be on the `PATH` Zellij was
   started with
-- change the application state, to switch to or create a session
+- change the application state, to switch to, create or kill a session
 
 Zellij remembers the answer; if it was no, the picker says so above the
 list, and the plugin manager can grant it later. A projects file that cannot
