@@ -76,11 +76,10 @@ pub fn sessions(infos: &[SessionInfo]) -> Vec<Entry> {
         .collect()
 }
 
-/// The folders, fixed until projects.jsonc and zoxide are read: one of each
-/// kind.
+/// The roots' folders and zoxide's, fixed until they are read: one of each.
+/// The declared projects are read already (`projects`).
 pub fn sample_folders() -> Vec<Entry> {
     vec![
-        Entry::new(Source::Project, "dotconfigs", "~/.dotconfigs"),
         Entry::new(Source::Root, "web", "~/Projects/web"),
         Entry::new(Source::Zoxide, "notes", "~/notes"),
     ]
@@ -138,7 +137,7 @@ mod tests {
     #[test]
     fn each_folder_source_has_its_marker() {
         let markers: String = sample_folders().iter().map(|e| e.source.marker()).collect();
-        assert_eq!(markers, "★▸z");
+        assert_eq!(markers, "▸z");
     }
 
     #[test]
@@ -170,7 +169,7 @@ mod tests {
     #[test]
     fn a_session_and_a_folder_with_the_same_name_are_different_entries() {
         let open = sessions(&[session("dotconfigs", 1, false)]);
-        let folders = sample_folders();
-        assert!(!open[0].same_as(&folders[0]));
+        let project = Entry::new(Source::Project, "dotconfigs", "~/.dotconfigs");
+        assert!(!open[0].same_as(&project));
     }
 }

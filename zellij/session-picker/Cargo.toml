@@ -15,6 +15,9 @@ path = "src/main.rs"
 [dependencies]
 # Same version as Zellij itself: the plugin API follows Zellij's releases.
 zellij-tile = "0.46.0"
+# projects.jsonc: JSON with comments, straight into serde types.
+jsonc-parser = { version = "0.34", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
 
 [profile.release]
 opt-level = "s"

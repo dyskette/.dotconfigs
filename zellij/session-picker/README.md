@@ -6,12 +6,23 @@ to the one picked: tmux's project picker (`tmux/scripts/project-picker.sh`),
 running inside Zellij instead of as a chain of processes.
 
 For now it lists the open sessions (newest first, the current one last),
-followed by a fixed sample of folders, in fzf's layout. The pointer moves
-with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc closes it.
+the declared projects of `projects.jsonc` (those whose `~` folder exists on
+this machine), then a fixed sample of root and zoxide folders, in fzf's
+layout. The pointer moves with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc
+closes it.
 
-The first time it opens, Zellij asks to let it read the application state
-(the sessions). Zellij remembers the answer; if it was no, the picker says
-so above the list, and the plugin manager can grant it later.
+The first time it opens, Zellij asks for two permissions in one dialog:
+
+- read the application state, for the sessions
+- full disk access, to point the plugin's sandbox at the home folder, where
+  `projects.jsonc` and the project folders are (Zellij does not expand `~`
+  in a plugin's `cwd`, so the plugin finds the home folder in its
+  environment: `HOME`, else `USERPROFILE`)
+
+Zellij remembers the answer; if it was no, the picker says so above the
+list, and the plugin manager can grant it later. A projects file that cannot
+be read, or that has a mistake in it, is reported the same way, with the
+line and column.
 
 ## Use
 
