@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::entry::{Entry, Source};
-use crate::projects::{comparable, folder_name};
+use crate::projects::{comparable, display_path, folder_name};
 
 /// The command, as Zellij runs it (on the PATH of whoever started Zellij).
 pub const COMMAND: [&str; 3] = ["zoxide", "query", "-l"];
@@ -39,10 +39,7 @@ pub fn folders(
         .lines()
         .map(|line| line.trim_end_matches('\r'))
         .filter(|line| !line.is_empty())
-        .map(|line| {
-            home.and_then(|home| from_home(line, home))
-                .unwrap_or_else(|| line.to_owned())
-        })
+        .map(|line| display_path(line, home))
         .filter(|path| seen.insert(comparable(path)))
         .take(limit)
         .map(|path| Entry {
@@ -52,17 +49,6 @@ pub fn folders(
             here: false,
         })
         .collect()
-}
-
-/// `path` as a `~` path, when it is `home` or inside it. Compared ignoring
-/// ASCII case and separators, as Windows compares paths.
-fn from_home(path: &str, home: &Path) -> Option<String> {
-    let path = path.replace('\\', "/");
-    let home = home.to_string_lossy().replace('\\', "/");
-    let home = home.trim_end_matches('/');
-    let rest = path.get(home.len()..)?;
-    let same_start = path.get(..home.len())?.eq_ignore_ascii_case(home);
-    (same_start && (rest.is_empty() || rest.starts_with('/'))).then(|| format!("~{rest}"))
 }
 
 #[cfg(test)]
@@ -126,21 +112,5 @@ mod tests {
         let output = "C:\\s\\ide\nc:\\S\\IDE\\\n";
         let entries = folders(output, None, &listed(&[]), 30);
         assert_eq!(shown(&entries), [("ide", "C:\\s\\ide")]);
-    }
-
-    #[test]
-    fn paths_inside_home_become_tilde_paths() {
-        let home = Path::new(WINDOWS_HOME);
-        assert_eq!(
-            from_home("C:\\Users\\eddyca\\Projects\\x", home).as_deref(),
-            Some("~/Projects/x")
-        );
-        assert_eq!(from_home("c:\\users\\EDDYCA", home).as_deref(), Some("~"));
-        assert_eq!(from_home("C:\\Users\\eddycabc", home), None);
-        assert_eq!(from_home("C:\\s", home), None);
-        assert_eq!(
-            from_home("/home/me/x", Path::new("/home/me/")).as_deref(),
-            Some("~/x")
-        );
     }
 }

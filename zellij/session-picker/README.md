@@ -8,7 +8,10 @@ chain of processes.
 
 It lists, in fzf's layout:
 
-- the open sessions, newest first, the current one last
+- the open sessions, most recently used first, the current one last, each
+  with its folder. Both come from what Zellij records about every session
+  (its session suggestions); a session it has not recorded yet shows no
+  folder and counts as used when it was created.
 - the declared projects of `projects.jsonc`, those whose `~` folder exists
   on this machine
 - the folders inside each of its roots, down to the root's depth, sorted
@@ -35,15 +38,24 @@ Enter opens the entry the pointer is on and closes the picker:
 
 - a session: switches to it (the current one: just closes)
 - a folder: switches to its session, or creates it there with the default
-  layout (`slots`, so every tool is already running). Its session is found
-  by name: the declared name, or the folder's own name, with `.`, `:`,
-  spaces, `/` and `\` turned into `_`. Zellij does not tell plugins which
-  folder a session runs in, so unlike tmux's picker, two folders with the
-  same name share one session.
+  layout (`slots`, so every tool is already running). Its session is, in
+  order:
+  1. the session, running or exited, whose folder it is, whatever its name
+  2. the session named after it (the declared name, or the folder's own
+     name, with `.`, `:`, spaces, `/` and `\` turned into `_`), when that
+     session's folder is unknown or inside this one
+  3. otherwise a session with the parent folder's name in front, as tmux's
+     picker named it: `Projects_web`, then `Projects_web_2`, and so on (the
+     home folder's name for a folder right inside it)
+
+  Zellij records a session's folder where it starts, then moves it to the
+  folder of the focused pane whenever that changes. A shell that `cd`s into
+  another project's folder makes its session that project's session.
 
 The first time it opens, Zellij asks for four permissions in one dialog:
 
-- read the application state, for the sessions
+- read the application state, for the sessions, their folders and when they
+  were last used
 - full disk access, to point the plugin's sandbox at the home folder, where
   `projects.jsonc` and the project folders are (Zellij does not expand `~`
   in a plugin's `cwd`, so the plugin finds the home folder in its

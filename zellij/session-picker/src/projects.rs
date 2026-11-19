@@ -267,6 +267,38 @@ pub fn comparable(path: &str) -> String {
     path.replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
+/// Whether folder `path` is folder `base` or inside it (both in any form;
+/// compared as `comparable`).
+pub fn within(path: &str, base: &str) -> bool {
+    let (path, base) = (comparable(path), comparable(base));
+    path == base || path.starts_with(&format!("{base}/"))
+}
+
+/// An absolute `path` as the list shows folders: a `~` path when it is the
+/// home folder or inside it (compared ignoring ASCII case and separators, as
+/// Windows compares paths), otherwise as given; without a trailing separator
+/// either way, except for a root (`/`, `C:\`).
+pub fn display_path(path: &str, home: Option<&Path>) -> String {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    let trimmed = if trimmed.is_empty() || trimmed.ends_with(':') {
+        path
+    } else {
+        trimmed
+    };
+    home.and_then(|home| from_home(trimmed, home))
+        .unwrap_or_else(|| trimmed.to_owned())
+}
+
+/// `path` as a `~` path, when it is `home` or inside it.
+fn from_home(path: &str, home: &Path) -> Option<String> {
+    let path = path.replace('\\', "/");
+    let home = home.to_string_lossy().replace('\\', "/");
+    let home = home.trim_end_matches('/');
+    let rest = path.get(home.len()..)?;
+    let same_start = path.get(..home.len())?.eq_ignore_ascii_case(home);
+    (same_start && (rest.is_empty() || rest.starts_with('/'))).then(|| format!("~{rest}"))
+}
+
 /// The last part of `path`, ignoring trailing separators.
 pub fn folder_name(path: &str) -> String {
     let trimmed = path.trim_end_matches(['/', '\\']);
@@ -531,6 +563,40 @@ mod tests {
         assert_eq!(in_host("~bob/x"), None);
         assert_eq!(in_host("/etc"), None);
         assert_eq!(in_host("C:\\x"), None);
+    }
+
+    #[test]
+    fn absolute_paths_display_as_tilde_paths_inside_home() {
+        let home = Some(Path::new("C:\\Users\\eddyca"));
+        assert_eq!(
+            display_path("C:\\Users\\eddyca\\Projects\\x", home),
+            "~/Projects/x"
+        );
+        assert_eq!(
+            display_path("C:\\Users\\eddyca\\Projects/", home),
+            "~/Projects"
+        );
+        assert_eq!(display_path("c:\\users\\EDDYCA", home), "~");
+        assert_eq!(
+            display_path("C:\\Users\\eddycabc", home),
+            "C:\\Users\\eddycabc"
+        );
+        assert_eq!(display_path("C:\\s/", home), "C:\\s");
+        assert_eq!(display_path("C:\\", home), "C:\\");
+        assert_eq!(display_path("/", None), "/");
+        assert_eq!(
+            display_path("/home/me/x", Some(Path::new("/home/me/"))),
+            "~/x"
+        );
+        assert_eq!(display_path("/opt/x", None), "/opt/x");
+    }
+
+    #[test]
+    fn a_folder_is_within_itself_and_its_parents_only() {
+        assert!(within("~/Projects/web", "~/projects/web/"));
+        assert!(within("~\\Projects\\web\\src", "~/Projects/web"));
+        assert!(!within("~/Projects/webapp", "~/Projects/web"));
+        assert!(!within("~/Projects", "~/Projects/web"));
     }
 
     #[test]

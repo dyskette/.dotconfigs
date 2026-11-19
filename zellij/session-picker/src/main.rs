@@ -11,7 +11,9 @@
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
 //!     for the list (`get_session_list`): Zellij only scans for other
 //!     sessions when asked, so the `SessionUpdate` events it sends on its own
-//!     hold the current session alone until then.
+//!     hold the current session alone until then. It also asks for each
+//!     session's folder and last use (`facts`), again whenever a session it
+//!     has none for appears.
 //!   - FullHdAccess, to point its sandbox (`/host`) at the home folder, where
 //!     projects.jsonc and the project folders are (`projects`). Zellij does
 //!     not expand `~` in a plugin's `cwd`, so one config.kdl cannot name the
@@ -22,6 +24,7 @@
 //!   - ChangeApplicationState, to switch to a session or create one.
 
 mod entry;
+mod facts;
 mod filter;
 mod open;
 mod projects;
@@ -29,7 +32,7 @@ mod selection;
 mod view;
 mod zoxide;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nucleo_matcher::Matcher;
 use zellij_tile::prelude::*;
@@ -67,6 +70,12 @@ struct State {
     matches: Vec<Match>,
     /// Kept between filterings: it holds the matcher's buffers.
     matcher: Matcher,
+    /// The running sessions, as Zellij last listed them.
+    infos: Vec<SessionInfo>,
+    /// What Zellij knows of each session but the current one (`facts`).
+    facts: HashMap<String, facts::Facts>,
+    /// Whether the facts may be asked for (the permission is granted).
+    asked_facts: bool,
     sessions: Vec<Entry>,
     /// The folders of projects.jsonc: the projects, then the roots' folders.
     projects: Vec<Entry>,
@@ -99,6 +108,7 @@ impl ZellijPlugin for State {
             EventType::HostFolderChanged,
             EventType::FailedToChangeHostFolder,
             EventType::RunCommandResult,
+            EventType::SessionSuggestions,
         ]);
     }
 
@@ -106,12 +116,24 @@ impl ZellijPlugin for State {
         match event {
             Event::Key(key) => self.handle_key(&key),
             Event::SessionUpdate(sessions, _resurrectable) => {
-                self.sessions = entry::sessions(&sessions);
+                self.show_sessions(sessions);
+                true
+            }
+            Event::SessionSuggestions(suggestions) => {
+                let home = projects::home();
+                let here = self.infos.iter().find(|s| s.is_current_session);
+                let here = here.map(|s| s.name.as_str());
+                self.facts = facts::from_suggestions(&suggestions, here, home.as_deref());
+                // Listed again without asking again: a session Zellij has not
+                // indexed yet would otherwise ask forever.
+                self.sessions = entry::sessions(&self.infos, &self.facts);
                 self.rebuild();
                 true
             }
             Event::PermissionRequestResult(PermissionStatus::Granted) => {
                 self.notices.remove(&Topic::Permission);
+                self.asked_facts = true;
+                get_session_suggestions(facts::LIMIT);
                 self.read_sessions();
                 self.open_home();
                 true
@@ -206,7 +228,11 @@ impl State {
         let Some(entry) = self.selected() else {
             return;
         };
-        match open::action(entry, &self.sessions) {
+        let home = projects::home();
+        let home_name = home
+            .as_deref()
+            .map(|home| projects::folder_name(&home.to_string_lossy()));
+        match open::action(entry, &self.known(), home_name.as_deref()) {
             open::Action::Stay => {}
             open::Action::Switch(name) => switch_session(Some(&name)),
             open::Action::Create { name, folder } => {
@@ -216,6 +242,42 @@ impl State {
         // Closed last: the switch is sent first, and the picker is not left
         // floating in the session it switched away from.
         close_self();
+    }
+
+    /// Every session the picker knows of, most recently used first: the
+    /// running ones as listed, then the exited ones Zellij remembers.
+    fn known(&self) -> Vec<open::Known> {
+        let running = self.sessions.iter().map(|session| open::Known {
+            name: session.label.clone(),
+            folder: (!session.path.is_empty()).then(|| session.path.clone()),
+            here: session.here,
+        });
+        let mut exited: Vec<(&String, &facts::Facts)> = self
+            .facts
+            .iter()
+            .filter(|(name, _)| !self.sessions.iter().any(|s| &s.label == *name))
+            .collect();
+        exited.sort_by_key(|(_, facts)| facts.last_used_secs_ago);
+        let exited = exited.into_iter().map(|(name, facts)| open::Known {
+            name: name.clone(),
+            folder: facts.folder.clone(),
+            here: false,
+        });
+        running.chain(exited).collect()
+    }
+
+    /// Lists the running `sessions` with what Zellij knows of them. Asks for
+    /// that again when one is new to it (`SessionSuggestions` follows).
+    fn show_sessions(&mut self, sessions: Vec<SessionInfo>) {
+        let unknown = sessions
+            .iter()
+            .any(|s| !s.is_current_session && !self.facts.contains_key(&s.name));
+        if unknown && self.asked_facts {
+            get_session_suggestions(facts::LIMIT);
+        }
+        self.sessions = entry::sessions(&sessions, &self.facts);
+        self.infos = sessions;
+        self.rebuild();
     }
 
     /// The entry the pointer is on.
@@ -239,8 +301,7 @@ impl State {
         match get_session_list() {
             Ok(snapshot) => {
                 self.notices.remove(&Topic::Sessions);
-                self.sessions = entry::sessions(&snapshot.live_sessions);
-                self.rebuild();
+                self.show_sessions(snapshot.live_sessions);
             }
             Err(error) => {
                 self.notices.insert(
@@ -568,6 +629,45 @@ mod tests {
             vec![],
         ));
         state
+    }
+
+    fn suggestion(name: &str, folder: &str, last_used: u64, running: bool) -> SessionSuggestion {
+        SessionSuggestion {
+            name: name.to_owned(),
+            folder: Some(folder.to_owned()),
+            last_used_secs_ago: last_used,
+            is_running: running,
+            ..SessionSuggestion::default()
+        }
+    }
+
+    #[test]
+    fn zellijs_facts_order_the_sessions_and_give_their_folders() {
+        let mut state = with_everything(); // web (newer), api
+        let facts = Event::SessionSuggestions(SessionSuggestions {
+            suggestions: vec![
+                suggestion("api", "/opt/api/", 1, true),
+                suggestion("web", "/opt/web", 50, true),
+                suggestion("old", "/opt/old", 900, false),
+            ],
+            ..SessionSuggestions::default()
+        });
+        assert!(state.update(facts));
+        assert_eq!(shown(&state), ["api", "web", "dotconfigs", "notes"]);
+        assert_eq!(state.entries[0].path, "/opt/api");
+        let known: Vec<(String, Option<String>)> = state
+            .known()
+            .into_iter()
+            .map(|k| (k.name, k.folder))
+            .collect();
+        assert_eq!(
+            known,
+            [
+                ("api".to_owned(), Some("/opt/api".to_owned())),
+                ("web".to_owned(), Some("/opt/web".to_owned())),
+                ("old".to_owned(), Some("/opt/old".to_owned())),
+            ]
+        );
     }
 
     #[test]
