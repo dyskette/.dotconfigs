@@ -22,14 +22,42 @@ pub const FILE: &str = "~/.dotconfigs/zellij/projects.jsonc";
 /// Where the home folder is mounted in the plugin's sandbox.
 const HOST: &str = "/host";
 
-/// The projects file. `zoxide` is left for later, so the top level accepts
-/// any key; the entries are strict.
+/// The projects file. Unknown keys are an error at every level, as in the
+/// schema, so a misspelled `roots` or `name` does not go unnoticed.
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ProjectsFile {
+    /// For editors; not read.
+    #[serde(rename = "$schema")]
+    _schema: Option<String>,
     #[serde(default)]
     projects: Vec<Project>,
     #[serde(default)]
     roots: Vec<Root>,
+    #[serde(default)]
+    zoxide: Zoxide,
+}
+
+/// How many of zoxide's folders to list (`zoxide.rs`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Zoxide {
+    #[serde(default = "Zoxide::default_limit")]
+    limit: usize,
+}
+
+impl Zoxide {
+    fn default_limit() -> usize {
+        crate::zoxide::DEFAULT_LIMIT
+    }
+}
+
+impl Default for Zoxide {
+    fn default() -> Self {
+        Zoxide {
+            limit: Zoxide::default_limit(),
+        }
+    }
 }
 
 /// One declared project. Unknown fields are an error, as in the schema, so
@@ -90,12 +118,28 @@ impl Disk for Host {
 }
 
 /// The folders of the projects file, and what could not be listed.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Folders {
     /// The projects, then each root's folders, without repeats.
     pub entries: Vec<Entry>,
     /// The roots outside the home folder, which the sandbox cannot reach.
     pub unreachable_roots: Vec<String>,
+    /// Every folder zoxide's list must leave out, in `comparable` form: the
+    /// entries' folders and the roots themselves.
+    pub listed: HashSet<String>,
+    /// How many of zoxide's folders to list.
+    pub zoxide_limit: usize,
+}
+
+impl Default for Folders {
+    fn default() -> Self {
+        Folders {
+            entries: Vec::new(),
+            unreachable_roots: Vec::new(),
+            listed: HashSet::new(),
+            zoxide_limit: crate::zoxide::DEFAULT_LIMIT,
+        }
+    }
 }
 
 /// The home folder, from the environment Zellij passes to its plugins.
@@ -141,10 +185,12 @@ pub fn read(text: &str, disk: &impl Disk) -> Result<Folders, String> {
         return Err(format!("root {}: depth must be 1 or more", root.path));
     }
 
-    let mut folders = Folders::default();
-    let mut seen = HashSet::new();
-    let mut add = |entry: Entry, folders: &mut Folders| {
-        if seen.insert(comparable(&entry.path)) {
+    let mut folders = Folders {
+        zoxide_limit: file.zoxide.limit,
+        ..Folders::default()
+    };
+    let add = |entry: Entry, folders: &mut Folders| {
+        if folders.listed.insert(comparable(&entry.path)) {
             folders.entries.push(entry);
         }
     };
@@ -161,6 +207,13 @@ pub fn read(text: &str, disk: &impl Disk) -> Result<Folders, String> {
         };
         add(entry, &mut folders);
     }
+
+    // The roots themselves are not entries, but zoxide must not list them.
+    let roots: Vec<String> = file
+        .roots
+        .iter()
+        .map(|root| comparable(&root.path))
+        .collect();
 
     for root in file.roots {
         let Some(at) = in_host(&root.path) else {
@@ -180,6 +233,7 @@ pub fn read(text: &str, disk: &impl Disk) -> Result<Folders, String> {
             add(entry, &mut folders);
         }
     }
+    folders.listed.extend(roots);
     Ok(folders)
 }
 
@@ -209,12 +263,12 @@ fn inside(disk: &impl Disk, at: &Path, depth: usize) -> Vec<String> {
 /// `path` in the form folders compare in: `/` separators, no trailing one,
 /// lower case. Ignoring case is right on Windows and macOS; on Linux it would
 /// only merge two folders that differ in nothing but case.
-fn comparable(path: &str) -> String {
+pub fn comparable(path: &str) -> String {
     path.replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
 /// The last part of `path`, ignoring trailing separators.
-fn folder_name(path: &str) -> String {
+pub fn folder_name(path: &str) -> String {
     let trimmed = path.trim_end_matches(['/', '\\']);
     let name = trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed);
     if name.is_empty() { path } else { name }.to_owned()
@@ -434,6 +488,33 @@ mod tests {
         let error = read(r#"{ "roots": [{ "path": "~/a", "depth": 0 }] }"#, &disk).unwrap_err();
         assert!(error.contains("depth must be 1 or more"), "{error}");
         assert!(read(r#"{ "projects": [ "#, &disk).is_err());
+        let error = read(r#"{ "root": [] }"#, &disk).unwrap_err();
+        assert!(error.contains("root"), "{error}");
+        let error = read(r#"{ "zoxide": { "limt": 5 } }"#, &disk).unwrap_err();
+        assert!(error.contains("limt"), "{error}");
+    }
+
+    #[test]
+    fn the_zoxide_limit_is_read_with_its_default() {
+        let disk = FakeDisk::new(&[]);
+        assert_eq!(read("{}", &disk).unwrap().zoxide_limit, 30);
+        assert_eq!(read(r#"{ "zoxide": {} }"#, &disk).unwrap().zoxide_limit, 30);
+        let file = r#"{ "zoxide": { "limit": 5 } }"#;
+        assert_eq!(read(file, &disk).unwrap().zoxide_limit, 5);
+    }
+
+    #[test]
+    fn zoxide_must_leave_out_the_listed_folders_and_the_roots() {
+        let disk = FakeDisk::new(&["/host/.dotconfigs", "/host/Projects/web"]);
+        let text = r#"{
+            "projects": [{ "path": "~/.dotconfigs" }],
+            "roots": [{ "path": "~/Projects" }, { "path": "D:\\src" }]
+        }"#;
+        let folders = read(text, &disk).unwrap();
+        for path in ["~/.dotconfigs", "~/Projects/web", "~/Projects", "D:\\src"] {
+            assert!(folders.listed.contains(&comparable(path)), "{path}");
+        }
+        assert_eq!(folders.listed.len(), 4);
     }
 
     #[test]

@@ -15,23 +15,28 @@ For now it lists, in fzf's layout:
   fd leaves them out for tmux's picker, and a folder that is already a
   project is not listed again. Roots outside the home folder cannot be
   reached from the plugin's sandbox, and are reported above the list.
-- a fixed sample zoxide folder, until zoxide is read
+- zoxide's most frecent folders (`zoxide query -l`, so gone folders are left
+  out), up to `projects.jsonc`'s `zoxide.limit`; folders listed already, the
+  roots themselves and the home folder are left out, and the limit counts
+  only what is listed
 
 The pointer moves with fzf's keys (Up/Down, Ctrl-j/k/n/p), and Esc closes
 it.
 
-The first time it opens, Zellij asks for two permissions in one dialog:
+The first time it opens, Zellij asks for three permissions in one dialog:
 
 - read the application state, for the sessions
 - full disk access, to point the plugin's sandbox at the home folder, where
   `projects.jsonc` and the project folders are (Zellij does not expand `~`
   in a plugin's `cwd`, so the plugin finds the home folder in its
   environment: `HOME`, else `USERPROFILE`)
+- run commands, for `zoxide`, which must be on the `PATH` Zellij was
+  started with
 
 Zellij remembers the answer; if it was no, the picker says so above the
 list, and the plugin manager can grant it later. A projects file that cannot
 be read, or that has a mistake in it, is reported the same way, with the
-line and column.
+line and column, and so is zoxide failing.
 
 ## Use
 

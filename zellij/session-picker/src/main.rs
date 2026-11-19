@@ -3,10 +3,10 @@
 //! to the one picked.
 //!
 //! For now it lists the real open sessions, the declared projects and the
-//! roots' folders of projects.jsonc, then a fixed sample for zoxide; moves
-//! the pointer with fzf's keys (`selection`); and closes on Esc.
+//! roots' folders of projects.jsonc, then zoxide's most frecent folders;
+//! moves the pointer with fzf's keys (`selection`); and closes on Esc.
 //!
-//! It asks for two permissions in one dialog:
+//! It asks for three permissions in one dialog:
 //!   - ReadApplicationState, for the sessions. Once granted the picker asks
 //!     for the list (`get_session_list`): Zellij only scans for other
 //!     sessions when asked, so the `SessionUpdate` events it sends on its own
@@ -15,13 +15,17 @@
 //!     projects.jsonc and the project folders are (`projects`). Zellij does
 //!     not expand `~` in a plugin's `cwd`, so one config.kdl cannot name the
 //!     folder for every machine; the plugin finds it in its environment.
+//!   - RunCommands, to run `zoxide query -l` (`zoxide`). It runs once
+//!     projects.jsonc is read, so its list can leave out the folders listed
+//!     already.
 
 mod entry;
 mod projects;
 mod selection;
 mod view;
+mod zoxide;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use zellij_tile::prelude::*;
 
@@ -30,8 +34,12 @@ use selection::Move;
 
 /// Shown when the permissions are denied. Zellij remembers the answer, so
 /// the way back is through its plugin manager.
-const DENIED: &str =
-    "Sessions and projects hidden: the picker may not read Zellij's state or the disk";
+const DENIED: &str = "Sessions and folders hidden: the picker may not read Zellij's state, \
+                      the disk, or run zoxide";
+
+/// Marks the `run_command` whose result is zoxide's list.
+const CONTEXT_SOURCE: &str = "source";
+const ZOXIDE: &str = "zoxide";
 
 /// What a notice above the list is about; one notice each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,34 +48,26 @@ enum Topic {
     Sessions,
     Projects,
     Roots,
+    Zoxide,
 }
 
+#[derive(Default)]
 struct State {
-    /// What the list shows: `sessions`, `projects`, then `samples`.
+    /// What the list shows: `sessions`, `projects`, then `zoxide`.
     entries: Vec<Entry>,
     sessions: Vec<Entry>,
     /// The folders of projects.jsonc: the projects, then the roots' folders.
     projects: Vec<Entry>,
-    /// zoxide's folders, fixed until they are read.
-    samples: Vec<Entry>,
+    /// Everything zoxide's list leaves out (`projects::Folders::listed`).
+    listed: HashSet<String>,
+    /// zoxide's most frecent folders.
+    zoxide: Vec<Entry>,
+    /// How many of zoxide's folders to list (projects.jsonc).
+    zoxide_limit: usize,
     /// The row the pointer is on.
     current: usize,
     /// Why something is missing from the list, shown above it.
     notices: BTreeMap<Topic, String>,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        let samples = entry::sample_folders();
-        State {
-            entries: samples.clone(),
-            sessions: Vec::new(),
-            projects: Vec::new(),
-            samples,
-            current: 0,
-            notices: BTreeMap::new(),
-        }
-    }
 }
 
 register_plugin!(State);
@@ -77,6 +77,7 @@ impl ZellijPlugin for State {
         request_permission(&[
             PermissionType::ReadApplicationState,
             PermissionType::FullHdAccess,
+            PermissionType::RunCommands,
         ]);
         subscribe(&[
             EventType::Key,
@@ -84,6 +85,7 @@ impl ZellijPlugin for State {
             EventType::PermissionRequestResult,
             EventType::HostFolderChanged,
             EventType::FailedToChangeHostFolder,
+            EventType::RunCommandResult,
         ]);
     }
 
@@ -117,6 +119,13 @@ impl ZellijPlugin for State {
                         "Projects could not be read: the home folder is out of reach ({reason})"
                     ),
                 );
+                self.request_zoxide(zoxide::DEFAULT_LIMIT);
+                true
+            }
+            Event::RunCommandResult(exit, stdout, stderr, context)
+                if context.get(CONTEXT_SOURCE).map(String::as_str) == Some(ZOXIDE) =>
+            {
+                self.show_zoxide(exit, &stdout, &stderr);
                 true
             }
             _ => false,
@@ -215,7 +224,9 @@ impl State {
             Ok(folders) => {
                 self.notices.remove(&Topic::Projects);
                 self.projects = folders.entries;
+                self.listed = folders.listed;
                 self.note_unreachable_roots(&folders.unreachable_roots);
+                self.request_zoxide(folders.zoxide_limit);
             }
             Err(error) => {
                 self.notices.insert(
@@ -224,7 +235,49 @@ impl State {
                 );
                 self.notices.remove(&Topic::Roots);
                 self.projects.clear();
+                self.listed.clear();
+                self.request_zoxide(zoxide::DEFAULT_LIMIT);
             }
+        }
+        self.rebuild();
+    }
+
+    /// Runs `zoxide query -l` in the background; `show_zoxide` gets the
+    /// result. A limit of 0 lists none, without running zoxide.
+    fn request_zoxide(&mut self, limit: usize) {
+        self.zoxide_limit = limit;
+        if limit == 0 {
+            self.notices.remove(&Topic::Zoxide);
+            self.zoxide.clear();
+            self.rebuild();
+            return;
+        }
+        let context = BTreeMap::from([(CONTEXT_SOURCE.to_owned(), ZOXIDE.to_owned())]);
+        run_command(&zoxide::COMMAND, context);
+    }
+
+    /// Lists zoxide's folders from its output, or says why there are none.
+    fn show_zoxide(&mut self, exit: Option<i32>, stdout: &[u8], stderr: &[u8]) {
+        if exit == Some(0) {
+            self.notices.remove(&Topic::Zoxide);
+            let home = projects::home();
+            let output = String::from_utf8_lossy(stdout);
+            self.zoxide =
+                zoxide::folders(&output, home.as_deref(), &self.listed, self.zoxide_limit);
+        } else {
+            let reason = String::from_utf8_lossy(stderr).trim().to_owned();
+            let reason = if reason.is_empty() {
+                exit.map_or("it did not start".to_owned(), |code| {
+                    format!("exit code {code}")
+                })
+            } else {
+                reason
+            };
+            self.notices.insert(
+                Topic::Zoxide,
+                format!("zoxide's folders could not be read: {reason}"),
+            );
+            self.zoxide.clear();
         }
         self.rebuild();
     }
@@ -244,14 +297,14 @@ impl State {
         }
     }
 
-    /// Lists the sessions, the projects, then the samples, keeping the
-    /// pointer on the entry it was on.
+    /// Lists the sessions, the projects and roots' folders, then zoxide's,
+    /// keeping the pointer on the entry it was on.
     fn rebuild(&mut self) {
         let entries: Vec<Entry> = self
             .sessions
             .iter()
             .chain(&self.projects)
-            .chain(&self.samples)
+            .chain(&self.zoxide)
             .cloned()
             .collect();
         self.current = entry::follow(&self.entries, self.current, &entries);
@@ -305,17 +358,32 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn before_anything_is_read_only_the_samples_are_listed() {
-        assert_eq!(labels(&State::default()), ["notes"]);
+    /// A state with `dotconfigs` as its project, ready for zoxide's list.
+    fn with_project() -> State {
+        let mut state = State {
+            projects: vec![project("dotconfigs")],
+            listed: HashSet::from([projects::comparable("~/dotconfigs")]),
+            zoxide_limit: 30,
+            ..State::default()
+        };
+        state.rebuild();
+        state
+    }
+
+    fn zoxide_result(stdout: &str) -> Event {
+        let context = BTreeMap::from([(CONTEXT_SOURCE.to_owned(), ZOXIDE.to_owned())]);
+        Event::RunCommandResult(Some(0), stdout.as_bytes().to_vec(), Vec::new(), context)
     }
 
     #[test]
-    fn sessions_then_projects_then_samples() {
-        let mut state = State {
-            projects: vec![project("dotconfigs")],
-            ..State::default()
-        };
+    fn before_anything_is_read_the_list_is_empty() {
+        assert!(labels(&State::default()).is_empty());
+    }
+
+    #[test]
+    fn sessions_then_projects_then_zoxide() {
+        let mut state = with_project();
+        state.update(zoxide_result("/opt/notes\n"));
         let update = Event::SessionUpdate(
             vec![session("api", 1, false), session("here", 2, true)],
             vec![],
@@ -325,10 +393,57 @@ mod tests {
     }
 
     #[test]
+    fn zoxide_leaves_out_what_is_listed_already() {
+        let mut state = with_project();
+        let home = projects::home().unwrap();
+        let output = format!("{}/dotconfigs\n/opt/notes\n", home.display());
+        assert!(state.update(zoxide_result(&output)));
+        assert_eq!(labels(&state), ["dotconfigs", "notes"]);
+    }
+
+    #[test]
+    fn zoxide_failing_is_shown_above_the_list() {
+        let mut state = with_project();
+        let context = BTreeMap::from([(CONTEXT_SOURCE.to_owned(), ZOXIDE.to_owned())]);
+        let failed =
+            Event::RunCommandResult(Some(1), Vec::new(), b"no database\n".to_vec(), context);
+        assert!(state.update(failed));
+        let notice = state.notices.get(&Topic::Zoxide).unwrap();
+        assert!(notice.contains("no database"), "{notice}");
+        let context = BTreeMap::from([(CONTEXT_SOURCE.to_owned(), ZOXIDE.to_owned())]);
+        state.update(Event::RunCommandResult(
+            None,
+            Vec::new(),
+            Vec::new(),
+            context,
+        ));
+        let notice = state.notices.get(&Topic::Zoxide).unwrap();
+        assert!(notice.contains("did not start"), "{notice}");
+    }
+
+    #[test]
+    fn other_commands_results_are_not_zoxides() {
+        let mut state = with_project();
+        let other =
+            Event::RunCommandResult(Some(0), b"/opt/x\n".to_vec(), Vec::new(), BTreeMap::new());
+        assert!(!state.update(other));
+        assert_eq!(labels(&state), ["dotconfigs"]);
+    }
+
+    #[test]
+    fn a_zoxide_limit_of_zero_lists_none() {
+        let mut state = with_project();
+        state.update(zoxide_result("/opt/notes\n"));
+        state.request_zoxide(0);
+        assert_eq!(labels(&state), ["dotconfigs"]);
+    }
+
+    #[test]
     fn the_pointer_stays_on_its_entry_across_updates() {
-        let mut state = State::default();
+        let mut state = with_project();
+        state.update(zoxide_result("/opt/notes\n"));
         state.update(Event::SessionUpdate(vec![session("a", 1, false)], vec![]));
-        state.current = 1; // "notes"
+        state.current = 2; // "notes"
         state.update(Event::SessionUpdate(
             vec![session("a", 1, false), session("b", 2, false)],
             vec![],
@@ -346,7 +461,7 @@ mod tests {
             state.notices.get(&Topic::Permission).map(String::as_str),
             Some(DENIED)
         );
-        assert_eq!(labels(&state), ["notes"]);
+        assert!(labels(&state).is_empty());
     }
 
     #[test]
