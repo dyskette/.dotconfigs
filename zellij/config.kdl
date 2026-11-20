@@ -30,6 +30,15 @@ scroll_buffer_size 50000
 show_startup_tips false
 show_release_notes false
 
+// Panes inherit the environment Zellij was started with, PWD included: the
+// folder of the shell that started the first client, not the session's.
+// yazi starts in $PWD whenever it is an absolute path (yazi-fs/src/cwd.rs),
+// so every session's yazi opened that folder. Empty, it is ignored, and
+// every program goes by the folder its pane really starts in.
+env {
+    PWD ""
+}
+
 // The plugins built from this repository (zellij/<name>), installed by the
 // setup into ~/.local/share/zellij/bin on both platforms (~ works on Windows
 // too). Changing an alias needs a restart of Zellij.
