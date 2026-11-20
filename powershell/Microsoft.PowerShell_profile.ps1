@@ -391,40 +391,210 @@ function Get-ZellijSessionName {
 
 <#
 .SYNOPSIS
-    Zellij session for a folder: attach from outside Zellij, switch from
-    inside.
-.DESCRIPTION
-    The session is the one the session picker (prefix s) opens for the folder
-    (Get-ZellijSessionName). Zellij creates it in the folder, with the
-    default layout, when it does not exist, and resurrects it when it has
-    exited.
-.PARAMETER Directory
-    The folder; the current one by default.
+    Attach to a Zellij session from outside Zellij, or switch to it from
+    inside, creating it when it does not exist.
+.PARAMETER Name
+    The session.
+.PARAMETER Folder
+    Where a new session starts; the current folder when not given.
 #>
-function zj {
+function Enter-ZellijSession {
     param(
-        [Parameter(Position = 0)]
-        [string]$Directory = '.'
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [string]$Folder
     )
 
-    $folder = (Resolve-Path -LiteralPath $Directory -ErrorAction Stop).ProviderPath
-    $name = Get-ZellijSessionName $folder
     # A new session starts in the folder zellij is run from.
-    Push-Location -LiteralPath $folder
+    if ($Folder) {
+        Push-Location -LiteralPath $Folder
+    }
     try {
         if (-not $env:ZELLIJ) {
-            zellij attach --create $name
+            zellij attach --create $Name
             return
         }
         # Inside Zellij: switch-session moves this client (the one that last
         # typed), but does not create the session from the command line, so
         # it is created in the background first; when it exists already,
         # Zellij only says so.
-        zellij attach --create-background $name *> $null
-        zellij action switch-session $name
+        zellij attach --create-background $Name *> $null
+        zellij action switch-session $Name
     } finally {
-        Pop-Location
+        if ($Folder) {
+            Pop-Location
+        }
     }
+}
+
+<#
+.SYNOPSIS
+    What zj's picker lists, in the session picker's order (prefix s,
+    zellij/session-picker): the running sessions, zoxide's folders, the
+    projects of zellij/projects.jsonc, then the folders of its roots.
+.DESCRIPTION
+    Each entry has Source (Open, Zoxide, Project, Root), Label, Folder (a full
+    path; empty for a session), Session (a session's name; empty for a
+    folder) and Here (the session this shell runs in).
+
+    Sessions come newest first, the current one last: outside a plugin,
+    Zellij tells when a session was created but not when it was last used.
+    zoxide's folders are its most frecent, up to projects.jsonc's
+    zoxide.limit, leaving out the home folder, the roots and every folder
+    listed below them. Roots list their folders down to their depth, sorted
+    ignoring case, leaving out hidden folders (a leading dot), links and
+    projects.
+#>
+function Get-ZellijPickerEntry {
+    $comparable = { param($path) ($path -replace '\\', '/').TrimEnd('/').ToLowerInvariant() }
+    $expand = { param($path) if ($path -match '^~([/\\]|$)') { $HOME + $path.Substring(1) } else { $path } }
+    $entry = {
+        param($source, $label, $folder, $session, $here)
+        [pscustomobject]@{ Source = $source; Label = $label; Folder = $folder; Session = $session; Here = [bool]$here }
+    }
+
+    # zoxide runs while zellij lists the sessions: each is a process, and
+    # zellij's (~200 ms) is the slow one.
+    $limit = 30
+    $zoxide = $null
+    if (Get-Command zoxide -CommandType Application -ErrorAction Ignore) {
+        $start = [Diagnostics.ProcessStartInfo]::new('zoxide', 'query -l')
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $true
+        $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+        $zoxide = [Diagnostics.Process]::Start($start)
+    }
+
+    # Sessions: "NAME [Created 1h 2m 3s ago] (current)", exited ones left out.
+    $running = foreach ($line in (zellij list-sessions --no-formatting 2>$null)) {
+        if ($line -notmatch '^(.+?) \[Created (.*?) ago\](.*)$' -or $Matches[3] -match 'EXITED') {
+            continue
+        }
+        $age = 0
+        foreach ($part in [regex]::Matches($Matches[2], '(\d+)\s*([a-z])')) {
+            $unit = @{ d = 86400; h = 3600; m = 60; s = 1 }[$part.Groups[2].Value]
+            $age += [int]$part.Groups[1].Value * [int]$unit
+        }
+        [pscustomobject]@{ Name = $Matches[1]; Age = $age; Here = $Matches[3] -match 'current' }
+    }
+    foreach ($session in ($running | Sort-Object Here, Age)) {
+        & $entry Open $session.Name '' $session.Name $session.Here
+    }
+
+    $config = Get-Content -LiteralPath (Join-Path $HOME '.dotconfigs\zellij\projects.jsonc') -Raw -ErrorAction Ignore |
+        ConvertFrom-Json -ErrorAction Ignore
+
+    $projects = foreach ($project in $config.projects) {
+        $folder = & $expand $project.path
+        if (Test-Path -LiteralPath $folder -PathType Container) {
+            $label = if ($project.name) { $project.name } else { Split-Path -Leaf $folder }
+            & $entry Project $label $folder '' $false
+        }
+    }
+    $listed = [Collections.Generic.HashSet[string]]::new()
+    foreach ($project in $projects) {
+        [void]$listed.Add((& $comparable $project.Folder))
+    }
+
+    $skip = [Collections.Generic.HashSet[string]]::new()
+    [void]$skip.Add((& $comparable $HOME))
+    $rootFolders = foreach ($root in $config.roots) {
+        $base = & $expand $root.path
+        if (-not (Test-Path -LiteralPath $base -PathType Container)) {
+            continue
+        }
+        [void]$skip.Add((& $comparable $base))
+        $depth = if ($root.depth) { [int]$root.depth } else { 1 }
+        $level = @(Get-Item -LiteralPath $base)
+        $found = for ($i = 0; $i -lt $depth -and $level; $i++) {
+            $level = @($level | Get-ChildItem -Directory -ErrorAction Ignore |
+                    Where-Object { -not $_.Name.StartsWith('.') -and -not $_.LinkType })
+            $level
+        }
+        $found | Sort-Object { $_.FullName.Substring($base.Length).ToLowerInvariant() } |
+            Where-Object { $listed.Add((& $comparable $_.FullName)) } |
+            ForEach-Object { & $entry Root $_.Name $_.FullName '' $false }
+    }
+
+    if ($null -ne $config.zoxide.limit) {
+        $limit = [int]$config.zoxide.limit
+    }
+    if ($zoxide) {
+        $output = $zoxide.StandardOutput.ReadToEnd()
+        $zoxide.WaitForExit()
+        $zoxide.Dispose()
+    }
+    if ($zoxide -and $limit -gt 0) {
+        $output -split '\r?\n' |
+            Where-Object { $_ -and -not $skip.Contains((& $comparable $_)) -and -not $listed.Contains((& $comparable $_)) } |
+            Select-Object -First $limit |
+            ForEach-Object { & $entry Zoxide (Split-Path -Leaf $_) $_ '' $false }
+    }
+    $projects
+    $rootFolders
+}
+
+<#
+.SYNOPSIS
+    Zellij session for a project: attach from outside Zellij, switch from
+    inside.
+.DESCRIPTION
+    With no Directory, picks one with fzf, in the session picker's order
+    (Get-ZellijPickerEntry): the pointer starts on the first row, the newest
+    other session, so zj then Enter goes back to it. A folder's session is the
+    one the session picker (prefix s) opens for it (Get-ZellijSessionName).
+    Zellij creates it in the folder, with the default layout, when it does
+    not exist, and resurrects it when it has exited.
+.PARAMETER Directory
+    Open this folder's session instead of picking one (. for the current
+    folder).
+#>
+function zj {
+    param(
+        [Parameter(Position = 0)]
+        [string]$Directory
+    )
+
+    if (-not $Directory) {
+        # Rows: folder, session, then what is shown (--with-nth 3), coloured
+        # as tmux's picker: ★ yellow, ▸ blue, z and paths dim, ● magenta.
+        $esc = [char]27
+        $marks = @{ Open = "$esc[35m●$esc[0m"; Project = "$esc[33m★$esc[0m"; Root = "$esc[34m▸$esc[0m"; Zoxide = "$esc[2mz$esc[0m" }
+        $homePath = $HOME.TrimEnd('/', '\')
+        # Rows go to fzf as they are made, so it opens before the list is
+        # complete.
+        $rows = {
+            Get-ZellijPickerEntry | ForEach-Object {
+                $shown = $_.Folder
+                if ($shown -and $shown.StartsWith($homePath, [StringComparison]::OrdinalIgnoreCase) -and
+                    ($shown.Length -eq $homePath.Length -or $shown[$homePath.Length] -in '/', '\')) {
+                    $shown = '~' + ($shown.Substring($homePath.Length) -replace '\\', '/')
+                }
+                $here = if ($_.Here) { "  $esc[35m●$esc[0m $esc[2;3mhere$esc[0m" } else { '' }
+                "{0}`t{1}`t{2} {3,-24} $esc[2m{4}$esc[0m{5}" -f $_.Folder, $_.Session, $marks[$_.Source], $_.Label, $shown, $here
+            }
+        }
+        # The preview goes through cmd.exe, as every fzf here (CliTools.ps1);
+        # a session's empty folder only makes eza fail quietly.
+        $preview = ($FzfPreviewDir -replace '\{\}$', '{1}') + ' 2>nul'
+        $picked = Invoke-Fzf $rows @(
+            '--ansi', '--delimiter=\t', '--with-nth=3', '--tiebreak=index', '--prompt=project ❯ ',
+            '--header=● open · ★ project · ▸ root · z zoxide', "--preview=$preview")
+        if (-not $picked) {
+            return
+        }
+        $folder, $session = ($picked -split "`t")[0, 1]
+        if ($session) {
+            Enter-ZellijSession $session
+            return
+        }
+        $Directory = $folder
+    }
+
+    $folder = (Resolve-Path -LiteralPath $Directory -ErrorAction Stop).ProviderPath
+    Enter-ZellijSession (Get-ZellijSessionName $folder) $folder
 }
 
 <#

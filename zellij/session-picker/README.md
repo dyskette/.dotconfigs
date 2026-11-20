@@ -55,11 +55,13 @@ pwsh's `zj` names the same session without asking Zellij or the picker:
   `web-Projects-0897` on every machine (the home folder's name is the parent
   of a folder right inside it)
 
-Inside a name, `.`, `:`, spaces, `/` and `\` become `_`. `zj [folder]` (the current one by
-default) opens the same session from pwsh: it attaches from outside Zellij,
-and switches from inside. The rule is written twice, in Rust and in pwsh
-(`Get-ZellijSessionName`); a test pins names both give, so change both
-together.
+Inside a name, `.`, `:`, spaces, `/` and `\` become `_`. From pwsh,
+`zj folder` (`zj .` for the current one) opens the same session, and `zj`
+alone picks one with fzf from the same list, in the same order (sessions by
+creation there: Zellij does not tell its command line when a session was
+last used). Either attaches from outside Zellij and switches from inside.
+The rule is written twice, in Rust and in pwsh (`Get-ZellijSessionName`); a
+test pins names both give, so change both together.
 
 Right of the list, in a pane at least 60 columns wide, is a preview of the
 folder the pointer is on (a session's: its folder), as tmux's picker showed
