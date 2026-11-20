@@ -30,6 +30,15 @@ scroll_buffer_size 50000
 show_startup_tips false
 show_release_notes false
 
+// No resurrection: a session ends when it is killed or Zellij stops, as in
+// tmux, and opening its folder again (zj, prefix s) creates it anew from the
+// slots layout. Zellij saves what it finds running in each pane, not the
+// layout's commands: for nvim that is its headless --embed server (nvim's
+// TUI runs one), so a resurrected session started an nvim with no screen,
+// and the session's editor (zj-edit, from yazi and lazygit) was gone; every
+// tool also came back suspended, under its absolute path.
+session_serialization false
+
 // Panes inherit the environment Zellij was started with, PWD included: the
 // folder of the shell that started the first client, not the session's.
 // yazi starts in $PWD whenever it is an absolute path (yazi-fs/src/cwd.rs),
@@ -108,8 +117,8 @@ keybinds clear-defaults=true {
         // Sessions: the session picker (zellij/session-picker), tmux's
         // project picker as a plugin running inside Zellij (nothing is
         // started per keypress). S keeps Zellij's own session manager, which
-        // tmux did not have, for what the picker does not do: exited
-        // sessions to resurrect, renaming.
+        // tmux did not have, for what the picker does not do: renaming, and
+        // exited sessions saved before resurrection was turned off.
         bind "s" {
             LaunchOrFocusPlugin "session-picker" {
                 floating true
