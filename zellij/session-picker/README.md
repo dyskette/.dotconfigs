@@ -12,6 +12,10 @@ It lists, in fzf's layout:
   with its folder. Both come from what Zellij records about every session
   (its session suggestions); a session it has not recorded yet shows no
   folder and counts as used when it was created.
+- zoxide's most frecent folders (`zoxide query -l`, so gone folders are left
+  out), up to `projects.jsonc`'s `zoxide.limit`; the projects' and roots'
+  folders below, the roots themselves and the home folder are left out, and
+  the limit counts only what is listed
 - the declared projects of `projects.jsonc`, those whose `~` folder exists
   on this machine
 - the folders inside each of its roots, down to the root's depth, sorted
@@ -19,10 +23,6 @@ It lists, in fzf's layout:
   fd leaves them out for tmux's picker, and a folder that is already a
   project is not listed again. Roots outside the home folder cannot be
   reached from the plugin's sandbox, and are reported above the list.
-- zoxide's most frecent folders (`zoxide query -l`, so gone folders are left
-  out), up to `projects.jsonc`'s `zoxide.limit`; folders listed already, the
-  roots themselves and the home folder are left out, and the limit counts
-  only what is listed
 
 Typing filters the list as fzf does (`nucleo-matcher`: fzf's algorithm),
 against each row's name and path: best match first, equal scores in list
@@ -31,8 +31,12 @@ ignores case. fzf's query syntax works (`'exact`, `^start`, `end$`, `!not`,
 several terms separated by spaces), except `|` for or. Backspace deletes a
 character, Ctrl-w a word, Ctrl-u the whole query.
 
-The pointer moves through the matches with fzf's keys (Up/Down,
-Ctrl-j/k/n/p), back to the top on every new query, and Esc closes it.
+The pointer starts on the first row and stays there while the list loads,
+until it is moved: the most recently used other session, or the current one
+when it is alone. So `prefix s` then Enter goes back to the session before,
+as tmux's last-session key does. It moves through the matches with fzf's
+keys (Up/Down, Ctrl-j/k/n/p), back to the top on every new query, and Esc
+closes the picker.
 
 Enter opens the entry the pointer is on and closes the picker:
 

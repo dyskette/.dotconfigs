@@ -2,8 +2,8 @@
 //! project folders of `zellij/projects.jsonc` in one list, and opens or
 //! switches to the one picked.
 //!
-//! It lists the open sessions, the declared projects and the roots' folders
-//! of projects.jsonc, then zoxide's most frecent folders; filters them as
+//! It lists the open sessions, zoxide's most frecent folders, then the
+//! declared projects and the roots' folders of projects.jsonc; filters them as
 //! typed, as fzf does (`filter`); moves the pointer with fzf's keys
 //! (`selection`); opens the entry on Enter (`open`); kills its session on
 //! Ctrl-x pressed twice (`kill`); previews the folder the pointer is on,
@@ -74,7 +74,7 @@ enum Topic {
 
 #[derive(Default)]
 struct State {
-    /// Every entry: `sessions`, `projects`, then `zoxide`.
+    /// Every entry: `sessions`, `zoxide`, then `projects`.
     entries: Vec<Entry>,
     /// What is typed after the prompt.
     query: String,
@@ -99,6 +99,10 @@ struct State {
     zoxide_limit: usize,
     /// The row the pointer is on, in `matches`.
     current: usize,
+    /// Whether the pointer was moved since the query last changed. Until it
+    /// is, it stays on the first row while the list loads: the most recently
+    /// used other session, so `prefix s` Enter goes back to it.
+    pointer_moved: bool,
     /// What the prompt says instead of the usual, after a Ctrl-x.
     asking: Option<String>,
     /// The session the last Ctrl-x asked about, while the prompt asks.
@@ -336,6 +340,7 @@ impl State {
         }
         if let Some(direction) = Move::from_key(key) {
             self.current = selection::moved(self.current, self.matches.len(), direction);
+            self.pointer_moved = true;
             return true;
         }
         match edit_for(key) {
@@ -446,6 +451,7 @@ impl State {
     fn refilter(&mut self) {
         self.matches = filter::filter(&self.entries, &self.query, &mut self.matcher);
         self.current = 0;
+        self.pointer_moved = false;
     }
 
     /// Asks Zellij for every live session and shows them. Also refreshes the
@@ -563,22 +569,27 @@ impl State {
         }
     }
 
-    /// Lists the sessions, the projects and roots' folders, then zoxide's,
-    /// keeping the pointer on the entry it was on.
+    /// Lists the sessions, zoxide's folders, then the projects and roots'
+    /// folders. The pointer stays on the first row until it is moved, and
+    /// on the entry it was on after.
     fn rebuild(&mut self) {
         let entries: Vec<Entry> = self
             .sessions
             .iter()
-            .chain(&self.projects)
             .chain(&self.zoxide)
+            .chain(&self.projects)
             .cloned()
             .collect();
         // Noted before the list changes: the matches point into the old one.
         let selected = self.selected().cloned();
         self.entries = entries;
         self.matches = filter::filter(&self.entries, &self.query, &mut self.matcher);
-        let shown = self.matches.iter().map(|found| &self.entries[found.index]);
-        self.current = entry::follow(selected.as_ref(), self.current, shown);
+        self.current = if self.pointer_moved {
+            let shown = self.matches.iter().map(|found| &self.entries[found.index]);
+            entry::follow(selected.as_ref(), self.current, shown)
+        } else {
+            0
+        };
     }
 }
 
@@ -700,24 +711,24 @@ mod tests {
     #[test]
     fn eza_runs_once_the_pointer_rests_on_a_folder() {
         let mut state = with_project();
-        state.update(zoxide_result("/opt/notes\n")); // pointer on dotconfigs
+        state.update(zoxide_result("/opt/notes\n")); // pointer on notes
         let home = projects::home().unwrap();
         let dotconfigs = preview::host_folder("~/dotconfigs", Some(&home)).unwrap();
-        assert_eq!(state.pointed.as_deref(), Some(dotconfigs.as_str()));
+        assert_eq!(state.pointed.as_deref(), Some("/opt/notes"));
         assert_eq!(state.pending_timers, 1);
         // Moving on before the timer fires: only the last timer runs eza.
         state.update(Event::Key(KeyWithModifier::new(BareKey::Down)));
-        assert_eq!(state.pointed.as_deref(), Some("/opt/notes"));
+        assert_eq!(state.pointed.as_deref(), Some(dotconfigs.as_str()));
         assert!(!state.update(Event::Timer(preview::DELAY)));
-        assert!(state.previews.should_run(&dotconfigs), "not run for it");
+        assert!(state.previews.should_run("/opt/notes"), "not run for it");
         state.update(Event::Timer(preview::DELAY));
-        assert!(!state.previews.should_run("/opt/notes"), "run for it");
+        assert!(!state.previews.should_run(&dotconfigs), "run for it");
         // Its result is shown; another folder's is kept for later.
-        assert!(state.update(preview_result("/opt/notes", "notes\n")));
-        assert!(!state.update(preview_result(&dotconfigs, "x\n")));
+        assert!(state.update(preview_result(&dotconfigs, "dotconfigs\n")));
+        assert!(!state.update(preview_result("/opt/notes", "x\n")));
         assert_eq!(
-            state.previews.get("/opt/notes"),
-            Some(&preview::Preview::Lines(vec!["notes".into()]))
+            state.previews.get(&dotconfigs),
+            Some(&preview::Preview::Lines(vec!["dotconfigs".into()]))
         );
     }
 
@@ -761,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn sessions_then_projects_then_zoxide() {
+    fn sessions_then_zoxide_then_projects() {
         let mut state = with_project();
         state.update(zoxide_result("/opt/notes\n"));
         let update = Event::SessionUpdate(
@@ -769,7 +780,7 @@ mod tests {
             vec![],
         );
         assert!(state.update(update));
-        assert_eq!(labels(&state), ["api", "here", "dotconfigs", "notes"]);
+        assert_eq!(labels(&state), ["api", "here", "notes", "dotconfigs"]);
     }
 
     #[test]
@@ -778,7 +789,7 @@ mod tests {
         let home = projects::home().unwrap();
         let output = format!("{}/dotconfigs\n/opt/notes\n", home.display());
         assert!(state.update(zoxide_result(&output)));
-        assert_eq!(labels(&state), ["dotconfigs", "notes"]);
+        assert_eq!(labels(&state), ["notes", "dotconfigs"]);
     }
 
     #[test]
@@ -819,16 +830,46 @@ mod tests {
     }
 
     #[test]
-    fn the_pointer_stays_on_its_entry_across_updates() {
+    fn a_moved_pointer_stays_on_its_entry_across_updates() {
         let mut state = with_project();
         state.update(zoxide_result("/opt/notes\n"));
         state.update(Event::SessionUpdate(vec![session("a", 1, false)], vec![]));
-        state.current = 2; // "notes"
+        let down = Event::Key(KeyWithModifier::new(BareKey::Down));
+        state.update(down.clone());
+        state.update(down); // a, notes, dotconfigs
         state.update(Event::SessionUpdate(
             vec![session("a", 1, false), session("b", 2, false)],
             vec![],
         ));
-        assert_eq!(state.selected().unwrap().label, "notes");
+        assert_eq!(state.selected().unwrap().label, "dotconfigs");
+    }
+
+    #[test]
+    fn until_moved_the_pointer_stays_on_the_most_recent_session() {
+        let mut state = with_project();
+        // Only the current session at first: it is the first row.
+        state.update(Event::SessionUpdate(vec![session("here", 9, true)], vec![]));
+        assert_eq!(state.selected().unwrap().label, "here");
+        // The others arrive: the most recent goes on top, the pointer with it.
+        state.update(Event::SessionUpdate(
+            vec![
+                session("here", 9, true),
+                session("old", 5, false),
+                session("new", 1, false),
+            ],
+            vec![],
+        ));
+        assert_eq!(labels(&state)[..3], ["new", "old", "here"]);
+        assert_eq!(state.selected().unwrap().label, "new");
+        // Zellij's facts reorder them by last use: still the first row.
+        state.update(Event::SessionSuggestions(SessionSuggestions {
+            suggestions: vec![
+                suggestion("old", "/opt/old", 3, true),
+                suggestion("new", "/opt/new", 60, true),
+            ],
+            ..SessionSuggestions::default()
+        }));
+        assert_eq!(state.selected().unwrap().label, "old");
     }
 
     /// The labels of the rows shown, best first.
@@ -879,7 +920,7 @@ mod tests {
             ..SessionSuggestions::default()
         });
         assert!(state.update(facts));
-        assert_eq!(shown(&state), ["api", "web", "dotconfigs", "notes"]);
+        assert_eq!(shown(&state), ["api", "web", "notes", "dotconfigs"]);
         assert_eq!(state.entries[0].path, "/opt/api");
         let known: Vec<String> = state.known().into_iter().map(|k| k.name).collect();
         assert_eq!(known, ["api", "web", "old"]);
@@ -888,7 +929,7 @@ mod tests {
     #[test]
     fn typing_narrows_the_list_and_puts_the_pointer_on_the_best_match() {
         let mut state = with_everything();
-        assert_eq!(shown(&state), ["web", "api", "dotconfigs", "notes"]);
+        assert_eq!(shown(&state), ["web", "api", "notes", "dotconfigs"]);
         state.current = 3;
         typed(&mut state, "ap");
         assert_eq!(shown(&state), ["api"]);
@@ -927,7 +968,7 @@ mod tests {
     fn the_list_changing_keeps_the_query_and_the_pointer_on_its_entry() {
         let mut state = with_everything();
         typed(&mut state, "o");
-        state.current = 1;
+        state.update(Event::Key(KeyWithModifier::new(BareKey::Down)));
         let pointed = state.selected().unwrap().label.clone();
         state.update(Event::SessionUpdate(vec![session("new", 0, false)], vec![]));
         assert_eq!(state.query, "o");

@@ -5,9 +5,9 @@
 //!  project ❯ ──────────────────────────────── 5/5
 //! ▌● api
 //!  ● dotconfigs                ● here
+//!  z notes                   ~/notes
 //!  ★ dotconfigs              ~/.dotconfigs
 //!  ▸ web                     ~/Projects/web
-//!  z notes                   ~/notes
 //!
 //!  ● open · ★ project · ▸ root · z zoxide · ctrl-x twice: kill
 //! ```
