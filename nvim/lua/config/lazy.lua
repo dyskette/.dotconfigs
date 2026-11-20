@@ -5,6 +5,11 @@
 --- (VeryLazy) rather than while nvim is still starting. So `nvim` alone never
 --- loads those plugins, and `nvim file` draws the file before loading them;
 --- each plugin catches up on the buffers that are already open.
+---
+--- A filetype set on a file buffer that was never read or written (`:enew`
+--- then `:set ft=json`) fires it too, so an unsaved buffer gets its language
+--- server, and with it formatting, without having to be saved first. Plugin
+--- buffers (buftype set) do not, so they do not load the file plugins.
 local define_lazy_file_event = function()
   local group = vim.api.nvim_create_augroup("dyskette_lazy_file", { clear = true })
   local pending = false
@@ -14,9 +19,12 @@ local define_lazy_file_event = function()
     vim.api.nvim_exec_autocmds("User", { pattern = "LazyFile", modeline = false })
   end
 
-  vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile", "BufWritePre" }, {
+  vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile", "BufWritePre", "FileType" }, {
     group = group,
-    callback = function()
+    callback = function(args)
+      if args.event == "FileType" and vim.bo[args.buf].buftype ~= "" then
+        return
+      end
       if vim.v.vim_did_enter == 0 then
         pending = true
       else
