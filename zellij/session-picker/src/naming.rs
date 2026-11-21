@@ -1,7 +1,8 @@
 //! A folder's session name, worked out from the folder alone, so anything
 //! can name the same session without asking Zellij or the picker: the
-//! picker's Enter, and pwsh's `zj` (powershell/Microsoft.PowerShell_profile.ps1),
-//! which repeats this rule and must be kept in step with it.
+//! picker's Enter, and the `zj` of pwsh (powershell/Microsoft.PowerShell_profile.ps1)
+//! and bash (bash/bashrc.d/zellij.sh), which repeat this rule and must be
+//! kept in step with it.
 //!
 //! - A project of projects.jsonc: its declared name, or its folder's name
 //!   (the entry's label already).

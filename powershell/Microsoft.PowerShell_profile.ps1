@@ -324,7 +324,8 @@ function tm {
     The Zellij session name of a folder, as the session picker names it.
 .DESCRIPTION
     Repeats zellij/session-picker/src/naming.rs, so prefix s and zj meet at
-    the same session without asking Zellij; keep the two in step. A project of
+    the same session without asking Zellij; keep the two in step, and bash's
+    __zj_session_name (bash/bashrc.d/zellij.sh) with them. A project of
     zellij/projects.jsonc is named by its declared name, or its folder's name;
     any other folder name-parent-hash: the folder's name, its parent folder's
     name, and the first 4 hex digits of the FNV-1a hash (32 bits) of its path
