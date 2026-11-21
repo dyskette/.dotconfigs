@@ -2,9 +2,12 @@
 # bash and PowerShell) draws the same diff: `delta --features everforest-dark`
 # or `--features everforest-light`.
 #
-# Linked to ~/.config/delta and pulled into the global git config with
+# Linked to ~/.config/delta, and pulled into the global git config with
 # include.path by the installers (windows/links.jsonc, linux/tasks/dotfiles.yml);
 # delta reads its settings from git config, and git ignores these sections.
+# The include names this file in the repo, not through the link: ~/.config/delta
+# is a junction on Windows, which Redirection Guard (VS Code Remote, tunnels,
+# SSH) stops git from following, and a failed include fails every git command.
 #
 # Callers pick the scheme themselves because delta cannot ask the terminal
 # inside lazygit or an fzf preview (see bash/bashrc.d/colors.sh).
