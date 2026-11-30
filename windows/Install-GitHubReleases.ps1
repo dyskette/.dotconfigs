@@ -157,4 +157,5 @@ if ($failed.Count -gt 0) {
 if ($installed.Count -eq 0) {
     return New-StepResult Skipped "Up to date: $($current -join ', ')." -Data $data
 }
-return New-StepResult Success "Installed: $($installed -join ', ')." -Data $data
+$copiedNote = if ($copied.Count -gt 0) { " Copied, not linked (needs Developer Mode or Administrator): $($copied -join ', ')." } else { '' }
+return New-StepResult Success "Installed: $($installed -join ', ').$copiedNote" -Data $data

@@ -68,13 +68,20 @@ function Update-OpenCodeLink {
 
 try {
     $manifest = Invoke-RestMethod -Uri $ManifestUrl
+    $latest = [string]$manifest.version
+    $file = $manifest.metadata.files.PSObject.Properties[$assetName]?.Value
 } catch {
     return New-StepResult Failed "Could not read $ManifestUrl : $($_.Exception.Message)"
 }
-$latest = [string]$manifest.version
-$file = $manifest.metadata.files.PSObject.Properties[$assetName]?.Value
+if ($latest -notmatch '^\d+\.\d+\.\d+') {
+    return New-StepResult Failed "$ManifestUrl returned no usable version (got '$latest')."
+}
 if (-not $file) {
     return New-StepResult Failed "OpenCode $latest publishes no asset named $assetName."
+}
+# Without a hash the download would be installed unverified; the API publishes one per asset.
+if (-not $file.sha256) {
+    return New-StepResult Failed "OpenCode $latest publishes no sha256 for $assetName; refusing to install it unverified."
 }
 
 $installed = Get-OpenCodeVersion $binaryPath
@@ -104,9 +111,14 @@ try {
     Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue # safe: private temp dir from New-WorkDirectory
 }
 
-Update-OpenCodeLink | Out-Null
 $now = Get-OpenCodeVersion $binaryPath
 if ($now -ne $latest) {
     return New-StepResult Failed "Installed OpenCode reports '$now', expected $latest."
 }
-return New-StepResult Success "OpenCode $latest installed$($installed ? " (was $installed)" : '')." -Data @{ Version = $latest; Previous = $installed }
+try {
+    $linked = Update-OpenCodeLink
+} catch {
+    return New-StepResult Partial "OpenCode $latest is installed in $InstallDirectory, but it could not be linked into ${BinDirectory}: $($_.Exception.Message)" -Data @{ Version = $latest; Previous = $installed }
+}
+$copyNote = if ($linked -eq 'Copy') { " Copied into $BinDirectory (no symlink rights); this step refreshes the copy on each run." } else { '' }
+return New-StepResult Success "OpenCode $latest installed$($installed ? " (was $installed)" : '').$copyNote" -Data @{ Version = $latest; Previous = $installed; Copied = ($linked -eq 'Copy') }

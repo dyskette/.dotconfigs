@@ -5,7 +5,8 @@
     # Script       Path relative to this folder. Must return one StepResult.
     # Description  Shown as the step header.
     # Admin        Needs elevation. Consecutive Admin steps share one UAC prompt,
-    #              which is why they are listed first.
+    #              so keep them together and list them before the user steps
+    #              that do not depend on them.
     # Critical     A failure stops the run (later steps depend on it).
     # OptIn        Skipped unless selected with -Only or an include switch.
     # Tags         Groups for -Skip / -Only, e.g. -Skip packages.
@@ -41,13 +42,6 @@
             Tags        = @('packages')
         }
         @{
-            Name        = 'WingetPackages'
-            Script      = 'Install-WingetPackages.ps1'
-            Description = 'Installing winget packages from packages.jsonc'
-            Admin       = $true
-            Tags        = @('packages')
-        }
-        @{
             Name        = 'Psql'
             Script      = 'Install-Psql.ps1'
             Description = 'Installing the PostgreSQL command line tools (psql)'
@@ -69,6 +63,18 @@
                 VersionRange = '[18.0,19.0)'
             }
         }
+        # ── Current user ───────────────────────────────────────────────────
+        @{
+            # Not Admin: winget skips user-scope (portable) packages when elevated.
+            # Dotfiles below needs bat and ya from here, so the run asks for
+            # elevation twice.
+            Name        = 'WingetPackages'
+            Script      = 'Install-WingetPackages.ps1'
+            Description = 'Installing winget packages from packages.jsonc'
+            Tags        = @('packages')
+        }
+
+        # ── Elevated ───────────────────────────────────────────────────────
         @{
             # Elevated because file symlinks need Administrator unless Developer
             # Mode is on. Junctions alone would not need it. The elevated child

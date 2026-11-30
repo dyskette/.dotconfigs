@@ -106,7 +106,14 @@ try {
 }
 
 switch ($exitCode) {
-    0 { return New-StepResult Success 'Visual Studio has every component from vsconfig.' }
+    0 {
+        # Exit 0 is not proof: verify the components are registered.
+        if (-not (Find-VsInstance -ProductId $Product -Range $VersionRange -Requires $components)) {
+            return New-StepResult Partial ('Setup exited 0, but vswhere does not report every component from vsconfig. Installer logs: {0}' -f
+                (Join-Path $env:TEMP 'dd_installer_*.log')) -Data @{ ExitCode = $exitCode }
+        }
+        return New-StepResult Success 'Visual Studio has every component from vsconfig.'
+    }
     3010 {
         return New-StepResult Success 'Components installed; a restart is pending.' -Data @{ RestartRecommended = $true }
     }

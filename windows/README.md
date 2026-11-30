@@ -24,7 +24,7 @@ With the repository already cloned, from **PowerShell 7 as your normal user**:
 ```powershell
 cd ~/.dotconfigs
 ./windows/Install-WindowsEnvironment.ps1 -WhatIf            # show the plan, run nothing
-./windows/Install-WindowsEnvironment.ps1                    # everything (one UAC prompt)
+./windows/Install-WindowsEnvironment.ps1                    # everything (two UAC prompts)
 ./windows/Install-WindowsEnvironment.ps1 -Only Dotfiles     # pick steps by name or tag
 ./windows/Install-WindowsEnvironment.ps1 -Skip packages,Font
 ./windows/Install-WindowsEnvironment.ps1 -InstallWSL        # include the opt-in WSL steps
@@ -74,9 +74,9 @@ order. The design choices, and why:
 | `WslFeatures` | yes | wsl (opt-in) | Enables the WSL Windows features; may ask for a restart |
 | `WslDistro` | yes | wsl (opt-in) | `wsl --update`, installs Ubuntu 24.04, merges `.wslconfig` / `.wslgconfig` |
 | `PackageManagers` | yes | packages | Makes sure winget works and updates it (critical) |
-| `WingetPackages` | yes | packages | `winget import` of `packages.jsonc` |
 | `Psql` | yes | packages | PostgreSQL client tools only (no server) |
 | `VisualStudio` | yes | packages | Installs Visual Studio or adds the components in `vs/vsconfig.jsonc` |
+| `WingetPackages` | | packages | `winget import` of `packages.jsonc`, unelevated (winget skips user-scope packages as Administrator) |
 | `Dotfiles` | yes | config | Links from `links.jsonc`; creates `~/.local/bin` and puts it on PATH |
 | `SqlPlus` | | packages | Oracle Instant Client + SQL*Plus |
 | `LanguageTools` | | packages | uv and go tools from `language-tools.jsonc` |

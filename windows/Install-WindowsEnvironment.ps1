@@ -5,8 +5,9 @@ Sets up the Windows development environment.
 
 .DESCRIPTION
 Runs the steps declared in steps.psd1, in order. Run it as your normal user:
-steps marked Admin run together in one elevated window (one UAC prompt), the
-rest run here. Every step is safe to re-run, so after a failure or a restart
+consecutive steps marked Admin run together in one elevated window (one UAC
+prompt each), the rest run here. Do not start it from an elevated shell: winget
+skips user-scope packages as Administrator. Every step is safe to re-run, so after a failure or a restart
 run the same command again and finished steps are skipped.
 
 A transcript is written to ~/.local/state/dotconfigs/logs (the elevated part

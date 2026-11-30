@@ -84,7 +84,10 @@ function Install-WingetRelease($Release) {
         }
 
         $hash = Get-ReleaseAssetHash -Release $Release -AssetName $bundle[0].name -WorkDirectory $workDir
-        if (-not $hash) { Write-Warning "winget $($Release.tag_name) publishes no checksum for $($bundle[0].name); installing it UNVERIFIED." }
+        if (-not $hash) {
+            Write-Warning "winget $($Release.tag_name) publishes no checksum for $($bundle[0].name); installing it UNVERIFIED."
+            $script:WingetUnverified = $true
+        }
         $bundlePath = Invoke-Download -Uri $bundle[0].browser_download_url -OutFile (Join-Path $workDir $bundle[0].name) -Sha256 $hash
         Write-Action "Installing winget $($Release.tag_name)..."
         Add-AppxPackage -Path $bundlePath
@@ -95,6 +98,7 @@ function Install-WingetRelease($Release) {
 }
 
 $installed = Get-WorkingWingetVersion
+$script:WingetUnverified = $false
 
 try {
     $release = Get-GitHubRelease -Repository $Repository
@@ -124,4 +128,5 @@ if (-not $now) {
     return New-StepResult Failed "winget $latest was installed but cannot list its sources (try 'winget source reset --force')."
 }
 $from = if ($installed) { " (was $installed)" } else { '' }
-return New-StepResult Success "winget $now is ready$from." -Data @{ Version = "$now"; Previous = "$installed" }
+$unverifiedNote = if ($script:WingetUnverified) { ' Installed without a published checksum.' } else { '' }
+return New-StepResult Success "winget $now is ready$from.$unverifiedNote" -Data @{ Version = "$now"; Previous = "$installed"; Unverified = [bool]$script:WingetUnverified }

@@ -101,7 +101,11 @@ try {
     $wanted = @{}
     foreach ($source in $sources) {
         $target = Join-Path $FontDirectory ('{0}_{1}{2}' -f $source.BaseName, $tag, $source.Extension)
-        Copy-Item -LiteralPath $source.FullName -Destination $target -Force
+        # The name carries the release tag, so an existing file already is this font.
+        # Overwriting it would fail while a running program (the terminal) holds it.
+        if (-not (Test-Path -LiteralPath $target)) {
+            Copy-Item -LiteralPath $source.FullName -Destination $target -Force
+        }
         $valueName = "$($source.BaseName) (TrueType)"
         Set-ItemProperty -Path $registryPath -Name $valueName -Value $target -Type String
         $wanted[$valueName] = $target

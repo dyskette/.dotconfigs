@@ -71,12 +71,16 @@ Describe 'Import-StepTable' {
         }
     }
 
-    It 'lists every Admin step before the first user step, so a run asks for elevation once' {
-        $admin = @(Import-StepTable (Join-Path $windowsDir 'steps.psd1') | ForEach-Object Admin)
-        $firstUser = [array]::IndexOf($admin, $false)
-        if ($firstUser -ge 0) {
-            $admin[$firstUser..($admin.Count - 1)] | Should -Not -Contain $true
-        }
+    It 'runs WingetPackages unelevated, before the elevated Dotfiles step that needs its tools' {
+        $steps = @(Import-StepTable (Join-Path $windowsDir 'steps.psd1'))
+        $names = $steps.Name
+        $steps[$names.IndexOf('WingetPackages')].Admin | Should -BeFalse
+        $names.IndexOf('WingetPackages') | Should -BeLessThan $names.IndexOf('Dotfiles')
+    }
+
+    It 'asks for elevation at most twice' {
+        $steps = @(Import-StepTable (Join-Path $windowsDir 'steps.psd1') | Where-Object { -not $_.OptIn })
+        @(Split-StepBatch -Steps $steps | Where-Object Elevate) | Should -HaveCount 2
     }
 }
 

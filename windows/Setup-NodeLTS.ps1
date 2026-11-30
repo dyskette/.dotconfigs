@@ -45,7 +45,7 @@ if ($default -eq $latest) {
     return New-StepResult Skipped "Node.js $latest (latest LTS) is already the default." -Data @{ Version = $latest }
 }
 
-if ($latest -notin $installed.Version) {
+if ($latest -notin @($installed | ForEach-Object Version)) {
     Write-Action "Installing Node.js $latest..."
     Invoke-Native -FilePath fnm -Arguments @('install', $latest) | Out-Null
 }

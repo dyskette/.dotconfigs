@@ -52,6 +52,14 @@ Describe 'Setup-NodeLTS.ps1' {
         Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'default v26.13.1' }
     }
 
+    It 'installs the LTS when fnm has no Node versions yet' {
+        Mock Invoke-Native { Get-NativeResult @() } -ParameterFilter { $Arguments[0] -eq 'list' }
+        $result = Invoke-StepScript 'Setup-NodeLTS.ps1'
+        $result.Status | Should -Be 'Success'
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'install v26.13.1' }
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'default v26.13.1' }
+    }
+
     It 'only switches the default when the LTS is installed but not default' {
         Mock Invoke-Native { Get-NativeResult @('* v26.13.1', '* v26.13.0 default') } -ParameterFilter { $Arguments[0] -eq 'list' }
         (Invoke-StepScript 'Setup-NodeLTS.ps1').Status | Should -Be 'Success'
@@ -278,6 +286,14 @@ Describe 'Install-OpenCode.ps1' {
         $result = Invoke-StepScript 'Install-OpenCode.ps1' $parameters 3>$null
         $result.Status | Should -Be 'Success'
         $result.Data.Previous | Should -Be '1.0.0'
+    }
+
+    It 'refuses to install a release that publishes no sha256' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ version = '2.0.0'; metadata = [pscustomobject]@{ files = [pscustomobject]@{ 'opencode-windows-x64.zip' = [pscustomobject]@{ url = 'u'; sha256 = '' } } } } }
+        $result = Invoke-StepScript 'Install-OpenCode.ps1' $parameters 3>$null
+        $result.Status | Should -Be 'Failed'
+        $result.Message | Should -BeLike '*no sha256*'
+        Should -Invoke Invoke-Download -Times 0 -Exactly
     }
 
     It 'keeps the old install when the download fails verification' {

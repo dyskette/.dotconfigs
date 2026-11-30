@@ -47,6 +47,19 @@ Describe 'Install-WingetPackages.ps1' {
         $result.Message | Should -BeLike '*0x8A15002B*'
     }
 
+    It 'reports Partial naming the packages winget skipped despite exit 0' {
+        Set-Content $manifest '{"Sources":[{"Packages":[{"PackageIdentifier":"Git.Git"},{"PackageIdentifier":"astral-sh.uv"}]}]}'
+        Mock Invoke-Winget { 0 }
+        Mock Invoke-Native {
+            $output = $Arguments[$Arguments.IndexOf('--output') + 1]
+            Set-Content -LiteralPath $output -Value '{"Sources":[{"Packages":[{"PackageIdentifier":"Git.Git"}]}]}'
+            [pscustomobject]@{ Succeeded = $true; ExitCode = 0; Output = @() }
+        } -ParameterFilter { $Arguments[0] -eq 'export' }
+        $result = Invoke-StepScript 'Install-WingetPackages.ps1' @{ ManifestPath = $manifest }
+        $result.Status | Should -Be 'Partial'
+        $result.Message | Should -BeLike '*astral-sh.uv*'
+    }
+
     It 'fails without a manifest or without winget' {
         (Invoke-StepScript 'Install-WingetPackages.ps1' @{ ManifestPath = (Join-Path $TestDrive 'none.jsonc') }).Message |
             Should -BeLike '*not found*'
@@ -199,13 +212,21 @@ Describe 'Install-VisualStudio.ps1' {
         }
     }
 
-    It 'installs through winget when Visual Studio is absent' {
+    It 'installs through winget when Visual Studio is absent, then confirms the components' {
         Mock Invoke-Native { [pscustomobject]@{ Output = @(); Succeeded = $true; ExitCode = 0 } }
+        Mock Invoke-Native { [pscustomobject]@{ Output = @('C:\VS'); Succeeded = $true; ExitCode = 0 } } -ParameterFilter { $Arguments -contains '-requires' }
         (Invoke-StepScript 'Install-VisualStudio.ps1' $parameters).Status | Should -Be 'Success'
         Should -Invoke Invoke-Winget -Times 1 -Exactly -ParameterFilter {
             $Arguments -contains 'Microsoft.VisualStudio.Enterprise' -and
             ($Arguments | Where-Object { $_ -like '--wait --passive --norestart --config *' })
         }
+    }
+
+    It 'reports Partial when setup exits 0 but vswhere finds a component missing' {
+        Mock Invoke-Native { [pscustomobject]@{ Output = @(); Succeeded = $true; ExitCode = 0 } }
+        $result = Invoke-StepScript 'Install-VisualStudio.ps1' $parameters
+        $result.Status | Should -Be 'Partial'
+        $result.Message | Should -BeLike '*does not report every component*'
     }
 
     It 'fails with the exit code and log location on an installer error' {
