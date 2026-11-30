@@ -74,6 +74,11 @@
         { "PackageIdentifier": "marlocarlo.psmux" },
         { "PackageIdentifier": "Zellij.Zellij" },
 
+        // AI coding agents. The native claude.exe, hash-verified by winget. winget
+        // installs do not self-update; each re-run of the installer upgrades it.
+        // OpenCode has no winget package; see Install-OpenCode.ps1
+        { "PackageIdentifier": "Anthropic.ClaudeCode" },
+
         // Terminal emulators
         { "PackageIdentifier": "Microsoft.WindowsTerminal" },
         // Ghostty port for Windows.
