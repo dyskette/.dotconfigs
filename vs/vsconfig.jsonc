@@ -13,9 +13,17 @@
     "Microsoft.VisualStudio.Workload.NetWeb",      // ASP.NET, Blazor, Web API, Razor
     "Microsoft.VisualStudio.Workload.Azure",       // Azure Functions, App Service, Storage
 
+    // .NET Framework: a targeting pack (reference assemblies) and SDK (build tools)
+    // per version the projects target. Visual Studio owns them; the runtime is Windows'.
+    "Microsoft.Net.Component.4.8.1.TargetingPack",
+    "Microsoft.Net.Component.4.8.1.SDK",
+    "Microsoft.Net.Component.4.8.TargetingPack",
+    "Microsoft.Net.Component.4.8.SDK",
+    "Microsoft.Net.Component.4.7.2.TargetingPack",  // also pulled in by the workloads; explicit so it stays
+    "Microsoft.Net.Component.4.6.2.TargetingPack",
+    "Microsoft.Net.Component.4.6.2.SDK",
+
     // .NET
-    "Microsoft.Net.Component.4.8.TargetingPack",   // .NET Framework 4.8 reference assemblies
-    "Microsoft.Net.Component.4.8.SDK",             // .NET Framework 4.8 build tools
     "Microsoft.NetCore.Component.Runtime.10.0",    // .NET 10 LTS runtime - supported to 2028-11-14
 
     // C/C++ native toolchain (also required by Rust MSVC target for linking)
