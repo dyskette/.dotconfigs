@@ -48,9 +48,9 @@ url = "*/"
 run = "git"
 group = "git"
 
-# Folders preview as an eza tree, two levels deep with git status, instead of
-# a flat listing. piper runs it through sh (Git for Windows' on Windows); eza's
-# colours are ANSI, so they follow the light/dark theme.
+# Folders preview as an eza tree, two levels deep, instead of a flat listing.
+# eza-tree (plugins/eza-tree.yazi, in this repo) runs eza directly, with no
+# shell in between, so it needs nothing beyond eza on Windows either.
 [[plugin.prepend_previewers]]
 url = "*/"
-run = 'piper -- eza --tree --level=2 --color=always --icons=always --group-directories-first --git-ignore --no-quotes "$1"'
+run = "eza-tree"

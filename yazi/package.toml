@@ -39,11 +39,6 @@ rev = "1ef5fe0"
 hash = "b9b3ba0d1e0067fa0b729db184b85fdd"
 
 [[plugin.deps]]
-use = "yazi-rs/plugins:piper"
-rev = "1ef5fe0"
-hash = "d1e0499cae5f3aeb628c267616d4b682"
-
-[[plugin.deps]]
 use = "yazi-rs/plugins:full-border"
 rev = "1ef5fe0"
 hash = "17ebde15c4349f90aedbc45984b98db2"
