@@ -202,6 +202,14 @@ function Disable-Prompt {
 
 if (-not $env:SHELL) {
     $env:SHELL = [Environment]::ProcessPath
+    # The Store build runs from inside its package folder, which Windows
+    # refuses to start directly (only through its app execution alias) and
+    # whose name changes with every update; children such as OpenCode that
+    # spawn $SHELL would fail. Hand them the alias instead.
+    $packaged = Join-Path $env:ProgramFiles 'WindowsApps'
+    if ($env:SHELL.StartsWith($packaged, [StringComparison]::OrdinalIgnoreCase)) {
+        $env:SHELL = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pwsh.exe'
+    }
 }
 
 if ($tools.nvim) {
