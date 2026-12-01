@@ -99,7 +99,7 @@ function prompt {
         } else {
             'dark'
         }
-        $env:BAT_THEME = "everforest-$($env:SYSTEM_COLOR_THEME)-medium"
+        $env:BAT_THEME = "flexoki-$($env:SYSTEM_COLOR_THEME)"
     }
 
     # Shell integration (OSC 133): the end of the last command with its exit

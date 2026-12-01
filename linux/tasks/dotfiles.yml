@@ -84,9 +84,9 @@
 # rewrites only this include, so re-running neither duplicates it nor touches
 # other includes. The repo's file rather than the ~/.config/delta link, as on
 # Windows, where git cannot follow that junction under Redirection Guard.
-- name: Dotfiles | Include delta's Everforest features in the global git config
+- name: Dotfiles | Include delta's Flexoki features in the global git config
   ansible.builtin.command:
-    argv: [git, config, --global, --replace-all, include.path, "~/.dotconfigs/delta/everforest.gitconfig", "delta/everforest"]
+    argv: [git, config, --global, --replace-all, include.path, "~/.dotconfigs/delta/flexoki.gitconfig", "delta/(everforest|flexoki)"]
   changed_when: false
   tags: dotfiles
 

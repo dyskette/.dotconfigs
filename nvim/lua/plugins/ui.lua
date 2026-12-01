@@ -10,11 +10,11 @@ local utils = require("config.utils")
 -- the same TermResponse event, and the poll then finds nothing new to do.
 local THEME_POLL_MS = 2000
 
--- One colorscheme for both: everforest picks its dark or light palette from
--- 'background'. bat_theme names the matching bat/themes file.
+-- One colorscheme for both: flexoki picks its dark or light variant from
+-- 'background' (variant = "auto"). bat_theme names the matching bat/themes file.
 local themes = {
-  dark = { colorscheme = "everforest", bat_theme = "everforest-dark-medium" },
-  light = { colorscheme = "everforest", bat_theme = "everforest-light-medium" },
+  dark = { colorscheme = "flexoki", bat_theme = "flexoki-dark" },
+  light = { colorscheme = "flexoki", bat_theme = "flexoki-light" },
 }
 
 -- Last theme handed to apply_theme(), so repeated polls don't reload the
@@ -31,7 +31,7 @@ local apply_theme = function(name)
   end
   current_theme = name
 
-  -- everforest picks its palette from vim.o.background, so that has to be set
+  -- flexoki picks its variant from vim.o.background, so that has to be set
   -- before the colorscheme rather than left to whatever nvim inferred.
   vim.o.background = name
   vim.cmd.colorscheme(theme.colorscheme)
@@ -116,27 +116,26 @@ local tabby_opts = function()
   local is_dark = vim.o.background == "dark"
   local theme = {}
 
-  -- Everforest medium, matching tmux/everforest-*-medium.conf so the tab line
+  -- Flexoki, matching tmux/flexoki-{dark,light}.conf so the tab line
   -- and the tmux status line read as one bar: head and tail are the session
   -- and host blocks, tabs the window list, windows the date block.
   if is_dark then
     theme = {
-      fill = { fg = "#D3C6AA", bg = "#343F44" },
-      head = { fg = "#2D353B", bg = "#A7C080", style = "bold" },
-      current_tab = { fg = "#D3C6AA", bg = "#425047", style = "bold" },
-      tab = { fg = "#9DA9A0", bg = "#3D484D" },
-      win = { fg = "#D3C6AA", bg = "#475258" },
-      tail = { fg = "#2D353B", bg = "#A7C080", style = "bold" },
+      fill = { fg = "#CECDC3", bg = "#1C1B1A" },
+      head = { fg = "#100F0F", bg = "#3AA99F", style = "bold" },
+      current_tab = { fg = "#CECDC3", bg = "#403E3C", style = "bold" },
+      tab = { fg = "#878580", bg = "#282726" },
+      win = { fg = "#CECDC3", bg = "#343331" },
+      tail = { fg = "#100F0F", bg = "#3AA99F", style = "bold" },
     }
   else
-    -- Inverted fg blocks: text on the light greens would be 2.7:1 at best.
     theme = {
-      fill = { fg = "#5C6A72", bg = "#F4F0D9" },
-      head = { fg = "#FDF6E3", bg = "#5C6A72", style = "bold" },
-      current_tab = { fg = "#5C6A72", bg = "#F0F1D2", style = "bold" },
-      tab = { fg = "#5C6A72", bg = "#EFEBD4" },
-      win = { fg = "#5C6A72", bg = "#E6E2CC" },
-      tail = { fg = "#FDF6E3", bg = "#5C6A72", style = "bold" },
+      fill = { fg = "#100F0F", bg = "#F2F0E5" },
+      head = { fg = "#FFFCF0", bg = "#24837B", style = "bold" },
+      current_tab = { fg = "#100F0F", bg = "#CECDC3", style = "bold" },
+      tab = { fg = "#6F6E69", bg = "#E6E4D9" },
+      win = { fg = "#100F0F", bg = "#DAD8CE" },
+      tail = { fg = "#FFFCF0", bg = "#24837B", style = "bold" },
     }
   end
 
@@ -210,16 +209,31 @@ return {
   -- Color schemes. Which one is active follows the terminal background colour;
   -- see the theme tracking at the top of this file.
   {
-    "sainnhe/everforest",
+    "nuvic/flexoki-nvim",
+    name = "flexoki",
     lazy = false,
     priority = 1000,
-    config = function()
-      -- Read when the colorscheme loads, so they are set before theme_config()
-      -- runs :colorscheme. Medium is the default; spelled out to match the
-      -- terminals and tmux.
+    opts = {
+      variant = "auto",
+      styles = { italic = true }, -- off by default: comments, parameters, properties, emphasis
+      -- The port keeps rose-pine's violet float "surface"; use Flexoki bg-2.
+      palette = {
+        moon = { surface = "#1c1b1a" },
+        dawn = { surface = "#f2f0e5" },
+      },
+    },
+    config = function(_, opts)
+      require("flexoki").setup(opts)
+      theme_config()
+    end,
+  },
+  -- Still installed, loaded on demand by `:colorscheme everforest`.
+  {
+    "sainnhe/everforest",
+    lazy = true,
+    init = function()
       vim.g.everforest_background = "medium"
       vim.g.everforest_better_performance = 1
-      theme_config()
     end,
   },
   -- tab bar

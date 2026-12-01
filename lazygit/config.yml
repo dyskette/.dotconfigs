@@ -4,9 +4,9 @@ git:
     # lazygit owns scrolling, so delta must not start a pager of its own.
     # lazygit pipes delta's output, so delta can't ask the terminal for its
     # background; lazygit asks instead and hands the answer over as
-    # {{colorScheme}}. The colours are the everforest-* features in
-    # delta/everforest.gitconfig, shared with glo in both shells.
-    - command: delta --paging=never --features=everforest-{{colorScheme}}
+    # {{colorScheme}}. The colours are the flexoki-* features in
+    # delta/flexoki.gitconfig, shared with glo in both shells.
+    - command: delta --paging=never --features=flexoki-{{colorScheme}}
 os:
   # Plain nvim on every platform, no nvim-remote preset: inside an nvim
   # terminal flatten.nvim hands the file to that nvim (the lazygit float hides
@@ -42,30 +42,30 @@ gui:
   # the default of 2 makes them feel like line-by-line scrolling.
   scrollHeight: 15
   # The default selection background is ANSI blue, which is a light pastel in
-  # Everforest; the line keeps its own aqua/yellow/green text and becomes
-  # unreadable. Use bg3 instead.
-  # Copied (cherry-picked) commits default to blue on cyan, two pastels that
-  # are ~1:1 in Everforest; use fg on bg_blue instead. The rebase base commit
-  # defaults to blue on yellow, same problem; use fg on bg_yellow.
+  # the dark theme; the line keeps its own coloured text and becomes
+  # unreadable. Use Flexoki's ui-3 (dark) and ui-2 (light) instead.
+  # Copied (cherry-picked) commits default to blue on cyan, and the rebase base
+  # commit to blue on yellow, two pastel pairs that are hard to read; use
+  # text on a dark blue/yellow (dark) or a pale blue/yellow (light).
   darkTheme:
     selectedLineBgColor:
-      - "#475258"
+      - "#403e3c"
     cherryPickedCommitFgColor:
-      - "#d3c6aa"
+      - "#cecdc3"
     cherryPickedCommitBgColor:
-      - "#3a515d"
+      - "#133e7c"
     markedBaseCommitFgColor:
-      - "#d3c6aa"
+      - "#cecdc3"
     markedBaseCommitBgColor:
-      - "#4d4c43"
+      - "#664d01"
   lightTheme:
     selectedLineBgColor:
-      - "#e6e2cc"
+      - "#dad8ce"
     cherryPickedCommitFgColor:
-      - "#5c6a72"
+      - "#100f0f"
     cherryPickedCommitBgColor:
-      - "#e9f0e9"
+      - "#e1eceb"
     markedBaseCommitFgColor:
-      - "#5c6a72"
+      - "#100f0f"
     markedBaseCommitBgColor:
-      - "#faedcd"
+      - "#faeec6"

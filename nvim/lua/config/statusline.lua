@@ -239,8 +239,8 @@ local function fg_of(groups)
   end
 end
 
---- Mode blocks take their colour from the colorscheme (everforest's Green,
---- Blue, ... with fallbacks any scheme has), text in the editor background,
+--- Mode blocks take their colour from the colorscheme (Green, Blue, ... where
+--- it defines them, with fallbacks any scheme has), text in the editor background,
 --- so they follow light/dark with it. Rebuilt on ColorScheme only.
 local function define_highlights()
   local bg = vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg

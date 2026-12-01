@@ -34,8 +34,8 @@ Theme file (in this folder, without .conf) used for 'light'.
 param(
     [ValidateSet('dark', 'light')]
     [string]$Theme,
-    [string]$DarkTheme = 'everforest-dark-medium',
-    [string]$LightTheme = 'everforest-light-medium'
+    [string]$DarkTheme = 'flexoki-dark',
+    [string]$LightTheme = 'flexoki-light'
 )
 
 Set-StrictMode -Version Latest

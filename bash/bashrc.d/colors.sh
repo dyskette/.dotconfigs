@@ -26,8 +26,8 @@
 # Loaded before files.sh and fzf.sh (alphabetical order), so anything there may
 # read SYSTEM_COLOR_THEME while being sourced.
 
-__theme_dark='everforest-dark-medium'
-__theme_light='everforest-light-medium'
+__theme_dark='flexoki-dark'
+__theme_light='flexoki-light'
 
 # Ask the terminal for its background colour and echo 'light' or 'dark'.
 # Fails when there is no terminal, or it does not answer.

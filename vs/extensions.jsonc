@@ -24,6 +24,12 @@
       "version": "latest"
     },
     {
+      // Release v1.0.0 of github.com/dyskette/vs-flexoki (SHA256 d1754b10...f3b4,
+      // from the release's Flexoki.vsix.sha256). Replace the package to update.
+      "path": "vs/vendor/Flexoki.vsix",
+      "name": "Flexoki (Dark and Light)"
+    },
+    {
       "path": "vs/theme/dist/DotfilesThemes.vsix",
       "name": "Dotfiles Theme Pack (Gruvbox Dark, Rose Pine Dawn, Everforest Medium)"
     },

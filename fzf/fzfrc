@@ -32,9 +32,10 @@
 --preview-window='right,55%,border-left,<50(down,55%,border-top)'
 
 # Colours are ANSI names, so they follow the terminal's palette and switch
-# with its light/dark theme. No background for the current line: Everforest's
-# dark palette has bg3 at black and its light one at white, so no single ANSI
-# colour reads well in both. The pointer and bold text mark it instead.
+# with its light/dark theme. No background for the current line: Flexoki's
+# ANSI black is the page colour and its bright white is a light grey in both
+# schemes, so no single ANSI colour reads well in both. The pointer and bold
+# text mark it instead.
 --color='16,fg+:-1:bold,bg+:-1,gutter:-1,hl:green:bold,hl+:green:bold'
 --color='pointer:green,marker:yellow,prompt:blue,query:-1:regular,info:bright-black'
 --color='spinner:cyan,header:cyan:italic,label:blue:bold'

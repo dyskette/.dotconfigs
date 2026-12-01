@@ -8,7 +8,7 @@
 # Not here, on purpose:
 # - core.sshCommand: it needs this machine's OpenSSH path, so the step sets it.
 # - core.pager = delta: lazygit and the shell aliases pick delta themselves
-#   (see delta/everforest.gitconfig).
+#   (see delta/flexoki.gitconfig).
 # - core.longpaths: Git for Windows' docs warn it breaks Explorer, cmd.exe and
 #   the msys toolchain, and leave it off by default.
 # - user.name, user.email and commit signing: personal, set them by hand.

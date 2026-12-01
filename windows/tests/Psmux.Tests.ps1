@@ -40,7 +40,7 @@ Describe 'ConvertFrom-ThemeLine' {
     }
 
     It 'parses every non-comment line of the theme files used by set-theme.ps1' {
-        foreach ($theme in 'everforest-dark-medium', 'everforest-light-medium') {
+        foreach ($theme in 'flexoki-dark', 'flexoki-light', 'everforest-dark-medium', 'everforest-light-medium') {
             $lines = Get-Content (Join-Path $tmuxDir "$theme.conf") | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' }
             foreach ($line in $lines) {
                 ConvertFrom-ThemeLine $line | Should -Not -BeNullOrEmpty -Because "$theme.conf: $line"

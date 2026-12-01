@@ -1,0 +1,183 @@
+// Flexoki dark, matching tmux/flexoki-dark.conf and nvim's tab line
+// (nvim/lua/plugins/ui.lua), so the bars read the same in all three.
+// Palette: stephango.com/flexoki (MIT, © Steph Ango):
+//
+//   bg #100f0f  bg-2 #1c1b1a  ui #282726  ui-2 #343331  ui-3 #403e3c
+//   tx-3 #575653  tx-2 #878580  tx #cecdc3
+//   red #d14d41  orange #da702c  yellow #d0a215  green #879a39
+//   cyan #3aa99f  blue #4385be  purple #8b7ec8  magenta #ce5d97
+//
+// Named flexoki-dark, not a Zellij built-in name, so Zellij never picks one of
+// its own palettes instead.
+//
+// The emphasis colors are the same four accents everywhere (orange, cyan,
+// green, purple): Zellij colors key labels, matches and indices with them.
+themes {
+    flexoki-dark {
+        // The bars and plain text: tx on bg-2, as tmux's status-style.
+        text_unselected {
+            base "#cecdc3"
+            background "#1c1b1a"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        // Selected text (search results): ui-3, as tmux's mode-style.
+        text_selected {
+            base "#cecdc3"
+            background "#403e3c"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        // The current tab and the active mode: tx on ui-3, as tmux's current
+        // window.
+        ribbon_selected {
+            base "#cecdc3"
+            background "#403e3c"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        // Other tabs and modes: tx-2 on ui, as tmux's window-status-style.
+        ribbon_unselected {
+            base "#878580"
+            background "#282726"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        // Hovered and alternate tabs: tx on ui-2, tmux's date block.
+        // emphasis_3 is a ringing bell: red.
+        ribbon_hover {
+            base "#cecdc3"
+            background "#343331"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#d14d41"
+        }
+        // Tables and lists (session manager and the other plugin screens):
+        // tx on the panes' bg, the selected row on ui-3.
+        table_title {
+            base "#3aa99f"
+            background "#100f0f"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        table_cell_unselected {
+            base "#cecdc3"
+            background "#100f0f"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        table_cell_selected {
+            base "#cecdc3"
+            background "#403e3c"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        list_unselected {
+            base "#cecdc3"
+            background "#100f0f"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        list_selected {
+            base "#cecdc3"
+            background "#403e3c"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        // Pane frames: ui-3 visible on bg, cyan on the focused pane (tmux's
+        // pane-border-style and pane-active-border-style), orange while the
+        // prefix (tmux mode) or another mode is active.
+        frame_unselected {
+            base "#403e3c"
+            background "#100f0f"
+            emphasis_0 "#da702c"
+            emphasis_1 "#3aa99f"
+            emphasis_2 "#879a39"
+            emphasis_3 "#8b7ec8"
+        }
+        frame_selected {
+            base "#3aa99f"
+            background "#100f0f"
+            emphasis_0 "#da702c"
+            emphasis_1 "#879a39"
+            emphasis_2 "#4385be"
+            emphasis_3 "#8b7ec8"
+        }
+        frame_highlight {
+            base "#da702c"
+            background "#100f0f"
+            emphasis_0 "#8b7ec8"
+            emphasis_1 "#da702c"
+            emphasis_2 "#da702c"
+            emphasis_3 "#da702c"
+        }
+        // Command panes (the slots) after their command exits.
+        exit_code_success {
+            base "#879a39"
+            background "#100f0f"
+            emphasis_0 "#3aa99f"
+            emphasis_1 "#403e3c"
+            emphasis_2 "#8b7ec8"
+            emphasis_3 "#4385be"
+        }
+        exit_code_error {
+            base "#d14d41"
+            background "#100f0f"
+            emphasis_0 "#d0a215"
+            emphasis_1 "#da702c"
+            emphasis_2 "#8b7ec8"
+            emphasis_3 "#3aa99f"
+        }
+        multiplayer_user_colors {
+            player_1 "#ce5d97"
+            player_2 "#4385be"
+            player_3 "#da702c"
+            player_4 "#d0a215"
+            player_5 "#3aa99f"
+            player_6 "#879a39"
+            player_7 "#d14d41"
+            player_8 "#8b7ec8"
+            player_9 "#cecdc3"
+            player_10 "#878580"
+        }
+        // Only used by the Zellij terminal window; inside another terminal
+        // that terminal's own colors apply. Flexoki's dark terminal colors.
+        terminal_colors {
+            black "#100f0f"
+            red "#d14d41"
+            green "#879a39"
+            yellow "#d0a215"
+            blue "#4385be"
+            magenta "#ce5d97"
+            cyan "#3aa99f"
+            white "#878580"
+            bright_black "#575653"
+            bright_red "#af3029"
+            bright_green "#66800b"
+            bright_yellow "#ad8301"
+            bright_blue "#205ea6"
+            bright_magenta "#a02f6f"
+            bright_cyan "#24837b"
+            bright_white "#cecdc3"
+        }
+    }
+}

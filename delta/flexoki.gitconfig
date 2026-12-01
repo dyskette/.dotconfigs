@@ -1,0 +1,41 @@
+# Flexoki for delta, one feature per scheme, so every caller (lazygit, glo in
+# bash and PowerShell) draws the same diff: `delta --features flexoki-dark`
+# or `--features flexoki-light`. everforest.gitconfig is the same for Everforest;
+# point the include.path installers (windows/links.jsonc, linux/tasks/dotfiles.yml)
+# at it to switch back.
+#
+# Linked to ~/.config/delta, and pulled into the global git config with
+# include.path by the installers (windows/links.jsonc, linux/tasks/dotfiles.yml);
+# delta reads its settings from git config, and git ignores these sections.
+# The include names this file in the repo, not through the link: ~/.config/delta
+# is a junction on Windows, which Redirection Guard (VS Code Remote, tunnels,
+# SSH) stops git from following, and a failed include fails every git command.
+#
+# Callers pick the scheme themselves because delta cannot ask the terminal
+# inside lazygit or an fzf preview (see bash/bashrc.d/colors.sh).
+#
+# The syntax theme matches bat (bat/config). The line backgrounds are the
+# red and green accents blended into the page colour; changed words get the
+# accent (400 on dark, 600 on light) in bold. Each style is quoted whole
+# because in git config an unquoted # starts a comment.
+#
+# true-color is forced: delta otherwise trusts COLORTERM, which Windows
+# Terminal does not set, and rounds these colours to the 256-colour palette.
+
+[delta "flexoki-dark"]
+    dark = true
+    true-color = always
+    syntax-theme = flexoki-dark
+    minus-style = "syntax #401917"
+    minus-emph-style = "bold #d14d41 #401917"
+    plus-style = "syntax #2a310e"
+    plus-emph-style = "bold #879a39 #2a310e"
+
+[delta "flexoki-light"]
+    light = true
+    true-color = always
+    syntax-theme = flexoki-light
+    minus-style = "syntax #ffe1d5"
+    minus-emph-style = "bold #af3029 #ffe1d5"
+    plus-style = "syntax #edeecf"
+    plus-emph-style = "bold #66800b #edeecf"

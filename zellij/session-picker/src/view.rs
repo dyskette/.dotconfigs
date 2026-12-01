@@ -28,7 +28,7 @@ const HEADER_COLOR: usize = 1;
 const PROJECT_COLOR: usize = 0;
 const ROOT_COLOR: usize = 1;
 const OPEN_COLOR: usize = 3;
-/// Green in both Everforest themes, as fzf/fzfrc's `hl:green`.
+/// Green in the terminal's palette, as fzf/fzfrc's `hl:green`.
 const MATCH_COLOR: usize = 2;
 
 const PROMPT: &str = " project ❯ ";

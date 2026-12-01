@@ -8,10 +8,10 @@
 # which bash sets once at startup (bash/bashrc.d/colors.sh) and PowerShell at
 # every prompt from the Windows theme (powershell/Microsoft.PowerShell_profile.ps1).
 --theme=auto
---theme-dark="everforest-dark-medium"
---theme-light="everforest-light-medium"
+--theme-dark="flexoki-dark"
+--theme-light="flexoki-light"
 
-# Everforest marks comments and keywords in italics; the JetBrains Mono Nerd
+# Flexoki marks comments and keywords in italics; the JetBrains Mono Nerd
 # Font has them.
 --italic-text=always
 

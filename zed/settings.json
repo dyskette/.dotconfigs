@@ -23,10 +23,11 @@
     "buffer_font_size": 14,
     "theme": {
         "mode": "system",
-        "light": "Everforest Light Medium (regular)",
-        "dark": "Everforest Dark Medium (regular)"
+        "light": "Flexoki Light",
+        "dark": "Flexoki Dark"
     },
     "auto_install_extensions": {
+        "flexoki-themes": true,
         "everforest": true
     },
     // Upstream light bright black is grey1; use grey2 like ghostty/windows_terminal.
