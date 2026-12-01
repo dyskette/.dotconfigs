@@ -25,7 +25,8 @@ Step names or tags to leave out, e.g. -Skip packages or -Skip Font,Extensions.
 Run only these step names or tags.
 
 .PARAMETER InstallWSL
-Include the opt-in WSL steps (tag 'wsl').
+Include the opt-in WSL distribution step (Ubuntu 24.04). The WSL features and
+update that Podman needs are not opt-in.
 
 .PARAMETER LogDirectory
 Where transcripts are written.

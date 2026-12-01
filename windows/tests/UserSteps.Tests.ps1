@@ -365,3 +365,128 @@ Describe 'Install-PwshShim.ps1' {
         @(Get-ChildItem $parameters.InstallDirectory -Filter 'pwsh.exe.old-*') | Should -HaveCount 1
     }
 }
+
+Describe 'Install-Podman.ps1' {
+    BeforeEach {
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $parameters = @{ InstallDirectory = (Join-Path $root 'Podman') }
+        $podmanExe = Join-Path $parameters.InstallDirectory 'podman.exe'
+        $env:DOTCONFIGS_TEST_WSL = '2.6.1.0'
+        $env:DOTCONFIGS_TEST_PODMAN = ''
+        $env:DOTCONFIGS_TEST_MACHINES = '[]'
+        $env:DOTCONFIGS_TEST_OTHER = ''
+
+        function Write-FakePodman([string]$Path, [string]$Version) {
+            New-Item -ItemType Directory -Path (Split-Path $Path -Parent) -Force | Out-Null
+            Set-Content $Path 'fake'
+            $env:DOTCONFIGS_TEST_PODMAN = $Version
+        }
+
+        Mock Get-Command { [pscustomobject]@{ Source = 'wsl.exe' } } -ParameterFilter { $Name -eq 'wsl.exe' }
+        Mock Get-Command { if ($env:DOTCONFIGS_TEST_OTHER) { [pscustomobject]@{ Source = $env:DOTCONFIGS_TEST_OTHER } } } -ParameterFilter { $Name -eq 'podman.exe' }
+        Mock Get-GitHubRelease {
+            [pscustomobject]@{
+                tag_name = 'v6.2.1'
+                assets   = @([pscustomobject]@{
+                        name                 = 'podman-installer-windows-amd64.msi'
+                        browser_download_url = 'https://example.invalid/podman.msi'
+                        digest               = "sha256:$('a' * 64)"
+                    }, [pscustomobject]@{
+                        name                 = 'podman-installer-windows-arm64.msi'
+                        browser_download_url = 'https://example.invalid/podman-arm64.msi'
+                        digest               = "sha256:$('b' * 64)"
+                    })
+            }
+        }
+        Mock Invoke-Download { Set-Content $OutFile 'msi'; $OutFile }
+        Mock Start-Process {
+            Write-FakePodman $podmanExe '6.2.1'
+            [pscustomobject]@{ ExitCode = 0 }
+        } -ParameterFilter { $FilePath -eq 'msiexec.exe' }
+
+        Mock Invoke-Native { Get-NativeResult @("WSL version: $env:DOTCONFIGS_TEST_WSL", 'Kernel version: 6.6.87.2') } -ParameterFilter { $FilePath -eq 'wsl.exe' }
+        Mock Invoke-Native { Get-NativeResult @("podman version $env:DOTCONFIGS_TEST_PODMAN") } -ParameterFilter { $FilePath -ne 'wsl.exe' -and $Arguments[0] -eq '--version' }
+        Mock Invoke-Native { Get-NativeResult @($env:DOTCONFIGS_TEST_MACHINES) } -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -eq 'list' }
+        Mock Invoke-Native {
+            $env:DOTCONFIGS_TEST_MACHINES = '[{"Name":"podman-machine-default","Default":true,"Running":false}]'
+            Get-NativeResult
+        } -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -eq 'init' }
+        Mock Invoke-Native {
+            $env:DOTCONFIGS_TEST_MACHINES = '[{"Name":"podman-machine-default","Default":true,"Running":true}]'
+            Get-NativeResult
+        } -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -eq 'start' }
+        Mock Invoke-Native { Get-NativeResult @('host:') } -ParameterFilter { $Arguments[0] -eq 'info' }
+    }
+
+    AfterEach { Get-ChildItem Env:\DOTCONFIGS_TEST_* | ForEach-Object { Remove-Item -LiteralPath "Env:\$($_.Name)" } }
+
+    It 'installs the MSI for the current user with the WSL provider, then creates and starts the machine' {
+        $result = Invoke-StepScript 'Install-Podman.ps1' $parameters
+        $result.Status | Should -Be 'Success'
+        $result.Message | Should -BeLike '*installed Podman 6.2.1*created the machine*started the machine*'
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -like '*MSIINSTALLPERUSER=1*MACHINE_PROVIDER=wsl*' }
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'machine init --provider wsl' }
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'machine start' }
+    }
+
+    It 'skips when the latest Podman is installed and its machine is running' {
+        Write-FakePodman $podmanExe '6.2.1'
+        $env:DOTCONFIGS_TEST_MACHINES = '[{"Name":"podman-machine-default","Default":true,"Running":true}]'
+        (Invoke-StepScript 'Install-Podman.ps1' $parameters).Status | Should -Be 'Skipped'
+        Should -Invoke Invoke-Download -Times 0 -Exactly
+        Should -Invoke Invoke-Native -Times 0 -Exactly -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -in 'init', 'start' }
+    }
+
+    It 'starts a stopped machine without creating another' {
+        Write-FakePodman $podmanExe '6.2.1'
+        $env:DOTCONFIGS_TEST_MACHINES = '[{"Name":"podman-machine-default","Default":true,"Running":false}]'
+        $result = Invoke-StepScript 'Install-Podman.ps1' $parameters
+        $result.Status | Should -Be 'Success'
+        Should -Invoke Invoke-Native -Times 0 -Exactly -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -eq 'init' }
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -eq 'start' }
+    }
+
+    It 'upgrades an older per-user install' {
+        Write-FakePodman $podmanExe '6.0.0'
+        $env:DOTCONFIGS_TEST_MACHINES = '[{"Name":"podman-machine-default","Default":true,"Running":true}]'
+        (Invoke-StepScript 'Install-Podman.ps1' $parameters).Message | Should -BeLike '*upgraded Podman 6.0.0 -> 6.2.1*'
+    }
+
+    It 'fails before installing anything when WSL is older than 2.5.1' {
+        $env:DOTCONFIGS_TEST_WSL = '2.4.13.0'
+        $result = Invoke-StepScript 'Install-Podman.ps1' $parameters
+        $result.Status | Should -Be 'Failed'
+        $result.Message | Should -BeLike '*WSL 2.4.13.0 is too old*WslFeatures*'
+        Should -Invoke Invoke-Download -Times 0 -Exactly
+    }
+
+    It 'fails when WSL is not installed' {
+        Mock Get-Command { $null } -ParameterFilter { $Name -eq 'wsl.exe' }
+        (Invoke-StepScript 'Install-Podman.ps1' $parameters).Message | Should -BeLike '*WSL is not installed*'
+    }
+
+    It 'refuses a release that publishes no hash for the installer' {
+        Mock Get-GitHubRelease {
+            [pscustomobject]@{ tag_name = 'v6.2.1'; assets = @([pscustomobject]@{ name = 'podman-installer-windows-amd64.msi'; browser_download_url = 'u' }) }
+        }
+        (Invoke-StepScript 'Install-Podman.ps1' $parameters).Message | Should -BeLike '*unverified*'
+        Should -Invoke Invoke-Download -Times 0 -Exactly
+    }
+
+    It 'fails when the installer exits with an error' {
+        Mock Start-Process { [pscustomobject]@{ ExitCode = 1603 } } -ParameterFilter { $FilePath -eq 'msiexec.exe' }
+        (Invoke-StepScript 'Install-Podman.ps1' $parameters).Message | Should -BeLike '*exited with 1603*'
+        Should -Invoke Invoke-Native -Times 0 -Exactly -ParameterFilter { $Arguments[0] -eq 'machine' }
+    }
+
+    It 'uses a machine-wide Podman instead of installing a second one, warning when it is older' {
+        $other = Join-Path $root 'ProgramFiles\Podman\podman.exe'
+        Write-FakePodman $other '5.8.10'
+        $env:DOTCONFIGS_TEST_OTHER = $other
+        $env:DOTCONFIGS_TEST_MACHINES = '[{"Name":"podman-machine-default","Default":true,"Running":true}]'
+        $result = Invoke-StepScript 'Install-Podman.ps1' $parameters
+        $result.Status | Should -Be 'Partial'
+        $result.Message | Should -BeLike '*older than 6.2.1*'
+        Should -Invoke Start-Process -Times 0 -Exactly
+    }
+}

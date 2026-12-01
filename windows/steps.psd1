@@ -15,15 +15,25 @@
     Steps = @(
         # ── Elevated ───────────────────────────────────────────────────────
         @{
+            # Needed by Podman (and any WSL use), so no longer opt-in. On a new
+            # machine enabling the features needs a reboot before anything else
+            # can use WSL, so this step reports RestartRequired and the run stops
+            # there; the same command continues after the restart.
             Name        = 'WslFeatures'
             Script      = 'Install-WSL.ps1'
             Description = 'Enabling the WSL Windows features'
             Admin       = $true
-            OptIn       = $true
-            Tags        = @('wsl')
-            # Enabling the features needs a reboot before a distro can install,
-            # so this step reports RestartRequired and the run stops there.
+            Tags        = @('wsl', 'podman')
             Parameters  = @{ FeaturesOnly = $true }
+        }
+        @{
+            # Podman needs WSL 2.5.1 or later, newer than the one Windows ships.
+            Name        = 'WslUpdate'
+            Script      = 'Install-WSL.ps1'
+            Description = 'Updating WSL'
+            Admin       = $true
+            Tags        = @('wsl', 'podman')
+            Parameters  = @{ UpdateOnly = $true }
         }
         @{
             Name        = 'WslDistro'
@@ -125,6 +135,14 @@
             Script      = 'Install-OpenCode.ps1'
             Description = 'Installing the OpenCode CLI'
             Tags        = @('packages')
+        }
+        @{
+            # Needs the WSL steps above; creates and starts the machine, which
+            # downloads an image, so it comes after the quick installers.
+            Name        = 'Podman'
+            Script      = 'Install-Podman.ps1'
+            Description = 'Installing Podman and starting its machine'
+            Tags        = @('packages', 'podman')
         }
         @{
             Name        = 'Font'

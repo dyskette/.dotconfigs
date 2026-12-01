@@ -491,4 +491,30 @@ Describe 'Install-WSL.ps1' {
         Mock Test-IsAdministrator { $false }
         (Invoke-StepScript 'Install-WSL.ps1' $parameters).Message | Should -BeLike '*needs Administrator*'
     }
+
+    Context 'with -UpdateOnly' {
+        BeforeEach {
+            $env:DOTCONFIGS_TEST_WSLVERSION = '2.4.13.0'
+            Mock Invoke-Native { Get-NativeResult @("WSL version: $env:DOTCONFIGS_TEST_WSLVERSION") } -ParameterFilter { $Arguments[0] -eq '--version' }
+            Mock Invoke-Native { $env:DOTCONFIGS_TEST_WSLVERSION = '2.6.1.0'; Get-NativeResult } -ParameterFilter { $Arguments[0] -eq '--update' }
+        }
+
+        It 'updates WSL without installing a distribution or touching the configs' {
+            $result = Invoke-StepScript 'Install-WSL.ps1' ($parameters + @{ UpdateOnly = $true })
+            $result.Status | Should -Be 'Success'
+            $result.Message | Should -BeLike '*from 2.4.13.0 to 2.6.1.0*'
+            Should -Invoke Invoke-Native -Times 0 -Exactly -ParameterFilter { $Arguments[0] -in '--install', '--set-default' }
+            $parameters.WslConfigPath | Should -Not -Exist
+        }
+
+        It 'skips when WSL is already current' {
+            Mock Invoke-Native { Get-NativeResult } -ParameterFilter { $Arguments[0] -eq '--update' }
+            (Invoke-StepScript 'Install-WSL.ps1' ($parameters + @{ UpdateOnly = $true })).Status | Should -Be 'Skipped'
+        }
+
+        It 'reports Partial when wsl --update fails' {
+            Mock Invoke-Native { Get-NativeResult @('no network') -ExitCode 1 } -ParameterFilter { $Arguments[0] -eq '--update' }
+            (Invoke-StepScript 'Install-WSL.ps1' ($parameters + @{ UpdateOnly = $true })).Status | Should -Be 'Partial'
+        }
+    }
 }

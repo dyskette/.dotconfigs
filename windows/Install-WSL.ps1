@@ -4,7 +4,7 @@
 Enables WSL, or installs a WSL distribution. Opt-in (Install-WindowsEnvironment.ps1 -InstallWSL).
 
 .DESCRIPTION
-Run twice by the orchestrator:
+Run by the orchestrator in up to three modes:
 
 -FeaturesOnly   Enables the Microsoft-Windows-Subsystem-Linux and
                 VirtualMachinePlatform features. Returns RestartRequired when
@@ -14,6 +14,10 @@ Run twice by the orchestrator:
 
 (default)       Updates WSL itself ('wsl --update'), installs the distribution
                 when it is missing (no first launch), and makes it the default.
+
+-UpdateOnly     Only 'wsl --update', for what needs a current WSL but no
+                distribution (Podman needs 2.5.1 or later). Run after the
+                features are enabled and Windows restarted.
 
 Both write the WSLg settings into ~/.wslconfig and ~/.wslgconfig by merging
 keys: other settings in those files are kept, and the file is backed up once
@@ -30,6 +34,7 @@ Dotconfigs.StepResult
 [CmdletBinding()]
 param(
     [switch]$FeaturesOnly,
+    [switch]$UpdateOnly,
     [string]$Distribution = 'Ubuntu-24.04',
     [string]$WslConfigPath = (Join-Path $env:USERPROFILE '.wslconfig'),
     [string]$WslgConfigPath = (Join-Path $env:USERPROFILE '.wslgconfig')
@@ -130,6 +135,17 @@ function Get-WslDistribution {
     @($result.Output | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 
+<#
+.SYNOPSIS
+The installed WSL release ('wsl --version' prints it on its first line), or $null.
+#>
+function Get-WslVersion {
+    $result = Invoke-Wsl -Arguments @('--version') -NoThrow
+    $first = @($result.Output | ForEach-Object { ($_ -replace "`0", '').Trim() } | Select-Object -First 1)
+    if ($result.Succeeded -and "$($first[0])" -match '\d+\.\d+\.\d+(\.\d+)?') { return [version]$Matches[0] }
+    return $null
+}
+
 if (-not (Test-IsAdministrator)) {
     return New-StepResult Failed 'WSL setup needs Administrator (the WSL steps are marked Admin in steps.psd1).'
 }
@@ -153,6 +169,19 @@ if ($FeaturesOnly) {
         return New-StepResult Success "Enabled: $(@($enabled + $configs) -join ', ')." -Data @{ Enabled = $enabled; Configs = $configs }
     }
     return New-StepResult Skipped 'The WSL features are enabled.'
+}
+
+if ($UpdateOnly) {
+    $before = Get-WslVersion
+    $update = Invoke-Wsl -Arguments @('--update') -NoThrow
+    $after = Get-WslVersion
+    if (-not $update.Succeeded) {
+        return New-StepResult Partial "wsl --update exited with $($update.ExitCode): $(($update.Output | Select-Object -Last 3) -join ' / ')" -Data @{ Before = "$before" }
+    }
+    if ($after -and "$after" -ne "$before") {
+        return New-StepResult Success "WSL updated$($before ? " from $before" : '') to $after." -Data @{ Before = "$before"; After = "$after" }
+    }
+    return New-StepResult Skipped "WSL $after is current." -Data @{ Before = "$before"; After = "$after" }
 }
 
 $changes = @()

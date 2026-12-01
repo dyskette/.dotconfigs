@@ -27,7 +27,7 @@ cd ~/.dotconfigs
 ./windows/Install-WindowsEnvironment.ps1                    # everything (two UAC prompts)
 ./windows/Install-WindowsEnvironment.ps1 -Only Dotfiles     # pick steps by name or tag
 ./windows/Install-WindowsEnvironment.ps1 -Skip packages,Font
-./windows/Install-WindowsEnvironment.ps1 -InstallWSL        # include the opt-in WSL steps
+./windows/Install-WindowsEnvironment.ps1 -InstallWSL        # also install the Ubuntu 24.04 WSL distribution
 ```
 
 The bootstrap one-liner runs whatever is on GitHub `master`; a local run uses
@@ -40,6 +40,9 @@ the working copy. Push before using the one-liner on another machine.
 - Internet access to GitHub, the winget source, Oracle, EnterpriseDB,
   opencode.ai and the Visual Studio Marketplace
 - Optional: Developer Mode, so `~/.local/bin` holds links instead of copies
+- For Podman: Windows 11 and hardware virtualization enabled in the firmware
+  (nested virtualization on a VM). A new machine restarts once, after the WSL
+  features are enabled; run the same command again afterwards.
 
 ## How it works
 
@@ -71,7 +74,8 @@ order. The design choices, and why:
 
 | Step | Admin | Tags | Does |
 |------|:-----:|------|------|
-| `WslFeatures` | yes | wsl (opt-in) | Enables the WSL Windows features; may ask for a restart |
+| `WslFeatures` | yes | wsl, podman | Enables the WSL Windows features; on a new machine this asks for a restart, after which the same command continues |
+| `WslUpdate` | yes | wsl, podman | `wsl --update`: Podman needs WSL 2.5.1 or later |
 | `WslDistro` | yes | wsl (opt-in) | `wsl --update`, installs Ubuntu 24.04, merges `.wslconfig` / `.wslgconfig` |
 | `PackageManagers` | yes | packages | Makes sure winget works and updates it (critical) |
 | `Psql` | yes | packages | PostgreSQL client tools only (no server) |
@@ -83,6 +87,7 @@ order. The design choices, and why:
 | `LanguageTools` | | packages | uv and go tools from `language-tools.jsonc` |
 | `GitHubReleases` | | packages | Tools from `github-packages.jsonc` |
 | `OpenCode` | | packages | OpenCode CLI from its update API |
+| `Podman` | | packages, podman | Latest Podman MSI from its GitHub release (SHA256-verified, per user, WSL provider), then `podman machine init` and `start` when needed. Needs Windows 11, hardware virtualization and the WSL steps above; leaves a machine-wide Podman (the winget package) as it is |
 | `Font` | | config | JetBrains Mono NL Nerd Font, per user |
 | `WindowsSettings` | | config | Explorer and Alt+Tab settings (HKCU) |
 | `Git` | | config | Includes `git/windows.gitconfig` (push, fetch, merge, rerere) in `~/.gitconfig` and points `core.sshCommand` at Windows OpenSSH, so git uses the ssh-agent |
