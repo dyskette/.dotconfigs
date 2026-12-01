@@ -314,6 +314,119 @@ Describe 'Install-Extensions.ps1' {
     }
 }
 
+Describe 'Enable-SshAgent.ps1' {
+    BeforeEach {
+        Mock Test-IsAdministrator { $true }
+        $env:DOTCONFIGS_TEST_SSH_START = 'Disabled'
+        $env:DOTCONFIGS_TEST_SSH_STATUS = 'Stopped'
+        # The mocks flip the same state the next Get-Service reads, like the real service.
+        Mock Get-Service { [pscustomobject]@{ StartType = $env:DOTCONFIGS_TEST_SSH_START; Status = $env:DOTCONFIGS_TEST_SSH_STATUS } }
+        Mock Set-Service { $env:DOTCONFIGS_TEST_SSH_START = 'Automatic' }
+        Mock Start-Service { $env:DOTCONFIGS_TEST_SSH_STATUS = 'Running' }
+    }
+
+    AfterEach { Clear-TestVariable }
+
+    It 'enables a disabled, stopped agent' {
+        $result = Invoke-StepScript 'Enable-SshAgent.ps1'
+        $result.Status | Should -Be 'Success'
+        $result.Message | Should -BeLike '*Disabled -> Automatic*started*'
+        Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $StartupType -eq 'Automatic' }
+        Should -Invoke Start-Service -Times 1 -Exactly
+    }
+
+    It 'only starts an agent that is already automatic' {
+        $env:DOTCONFIGS_TEST_SSH_START = 'Automatic'
+        (Invoke-StepScript 'Enable-SshAgent.ps1').Status | Should -Be 'Success'
+        Should -Invoke Set-Service -Times 0 -Exactly
+        Should -Invoke Start-Service -Times 1 -Exactly
+    }
+
+    It 'skips when the agent already starts automatically and is running' {
+        $env:DOTCONFIGS_TEST_SSH_START = 'AutomaticDelayedStart'
+        $env:DOTCONFIGS_TEST_SSH_STATUS = 'Running'
+        (Invoke-StepScript 'Enable-SshAgent.ps1').Status | Should -Be 'Skipped'
+        Should -Invoke Set-Service -Times 0 -Exactly
+        Should -Invoke Start-Service -Times 0 -Exactly
+    }
+
+    It 'fails when the change does not stick' {
+        Mock Set-Service { }
+        $result = Invoke-StepScript 'Enable-SshAgent.ps1'
+        $result.Status | Should -Be 'Failed'
+        $result.Message | Should -BeLike '*Disabled*after the change*'
+    }
+
+    It 'fails without the service, and without Administrator' {
+        Mock Get-Service { $null }
+        (Invoke-StepScript 'Enable-SshAgent.ps1').Message | Should -BeLike '*does not exist*OpenSSH.Client*'
+        Mock Test-IsAdministrator { $false }
+        (Invoke-StepScript 'Enable-SshAgent.ps1').Message | Should -BeLike '*needs Administrator*'
+    }
+}
+
+Describe 'Configure-Git.ps1' {
+    BeforeEach {
+        $global = Join-Path $TestDrive "gitconfig-$([guid]::NewGuid().ToString('N'))"
+        $shared = Join-Path $TestDrive 'windows.gitconfig'
+        Set-Content $shared "[fetch]`n    prune = true`n[merge]`n    conflictStyle = zdiff3"
+        $ssh = Join-Path $TestDrive 'ssh.exe'
+        Set-Content $ssh 'fake'
+        $parameters = @{ ConfigPath = $shared; SshPath = $ssh }
+        # A real git, with its global config redirected to a scratch file.
+        $env:GIT_CONFIG_GLOBAL = $global
+        $env:GIT_CONFIG_NOSYSTEM = '1'
+    }
+
+    AfterEach {
+        Remove-Item Env:\GIT_CONFIG_GLOBAL, Env:\GIT_CONFIG_NOSYSTEM -ErrorAction SilentlyContinue
+    }
+
+    It 'includes the shared settings and points git at the Windows ssh' {
+        $result = Invoke-StepScript 'Configure-Git.ps1' $parameters
+        $result.Status | Should -Be 'Success'
+        (git config --global --includes --get fetch.prune) | Should -Be 'true'
+        (git config --global --get core.sshCommand) | Should -Be ($ssh -replace '\\', '/')
+    }
+
+    It 'skips on a second run and does not repeat the include' {
+        Invoke-StepScript 'Configure-Git.ps1' $parameters | Out-Null
+        (Invoke-StepScript 'Configure-Git.ps1' $parameters).Status | Should -Be 'Skipped'
+        @(git config --global --get-all include.path) | Should -HaveCount 1
+    }
+
+    It 'keeps a core.sshCommand you set and says so' {
+        git config --global core.sshCommand 'C:/tools/other-ssh.exe'
+        $result = Invoke-StepScript 'Configure-Git.ps1' $parameters
+        $result.Status | Should -Be 'Success'
+        $result.Message | Should -BeLike '*core.sshCommand is*other-ssh.exe*'
+        (git config --global --get core.sshCommand) | Should -Be 'C:/tools/other-ssh.exe'
+    }
+
+    It 'reports a value overridden after the include' {
+        Invoke-StepScript 'Configure-Git.ps1' $parameters | Out-Null
+        git config --global fetch.prune false
+        $result = Invoke-StepScript 'Configure-Git.ps1' $parameters
+        $result.Status | Should -Be 'Skipped'
+        $result.Message | Should -BeLike '*overridden*fetch.prune=false*'
+    }
+
+    It 'fails, changing nothing, when the OpenSSH client or the settings file is missing' {
+        $parameters.SshPath = Join-Path $TestDrive 'nope.exe'
+        (Invoke-StepScript 'Configure-Git.ps1' $parameters).Message | Should -BeLike '*OpenSSH client is missing*'
+        $parameters.SshPath = $ssh
+        $parameters.ConfigPath = Join-Path $TestDrive 'nope.gitconfig'
+        (Invoke-StepScript 'Configure-Git.ps1' $parameters).Message | Should -BeLike '*not found*'
+        $global | Should -Not -Exist
+    }
+
+    It 'ships a git/windows.gitconfig that git can parse' {
+        $output = git config --file (Join-Path $repoRoot 'git\windows.gitconfig') --list 2>&1
+        $LASTEXITCODE | Should -Be 0
+        $output | Should -Contain 'merge.conflictstyle=zdiff3'
+    }
+}
+
 Describe 'Install-WSL.ps1' {
     BeforeEach {
         $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

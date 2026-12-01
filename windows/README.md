@@ -76,6 +76,7 @@ order. The design choices, and why:
 | `PackageManagers` | yes | packages | Makes sure winget works and updates it (critical) |
 | `Psql` | yes | packages | PostgreSQL client tools only (no server) |
 | `VisualStudio` | yes | packages | Installs Visual Studio or adds the components in `vs/vsconfig.jsonc` |
+| `SshAgent` | yes | config | Sets the Windows OpenSSH agent service to start automatically and starts it (the WSL agent bridge needs it) |
 | `WingetPackages` | | packages | `winget import` of `packages.jsonc`, unelevated (winget skips user-scope packages as Administrator) |
 | `Dotfiles` | yes | config | Links from `links.jsonc`; creates `~/.local/bin` and puts it on PATH |
 | `SqlPlus` | | packages | Oracle Instant Client + SQL*Plus |
@@ -84,6 +85,7 @@ order. The design choices, and why:
 | `OpenCode` | | packages | OpenCode CLI from its update API |
 | `Font` | | config | JetBrains Mono NL Nerd Font, per user |
 | `WindowsSettings` | | config | Explorer and Alt+Tab settings (HKCU) |
+| `Git` | | config | Includes `git/windows.gitconfig` (push, fetch, merge, rerere) in `~/.gitconfig` and points `core.sshCommand` at Windows OpenSSH, so git uses the ssh-agent |
 | `Extensions` | | config | VS Code (`vscode/extensions.json`) and Visual Studio (`vs/extensions.jsonc`) |
 | `NodeLTS` | | packages | Latest Node.js LTS via fnm, as the default |
 
@@ -99,6 +101,7 @@ The manifests are the source of truth for what gets installed and linked.
 |------|----------|
 | `steps.psd1` | Steps: order, Admin, Critical, opt-in, tags, parameters (Visual Studio edition and version range, PostgreSQL major version) |
 | `packages.jsonc` | winget packages |
+| `../git/windows.gitconfig` | Git settings included into `~/.gitconfig` by the `Git` step |
 | `github-packages.jsonc` | Tools taken from GitHub releases; per entry an optional `version` pin and `require_checksum` |
 | `language-tools.jsonc` | uv, cargo and go tools |
 | `links.jsonc` | Dotfile links: `source` (repo-relative), `target` (`%VARS%` expanded), `type` (`Junction` for folders, `SymbolicLink` for files), optional `post` command |

@@ -63,6 +63,14 @@
                 VersionRange = '[18.0,19.0)'
             }
         }
+        @{
+            # Windows OpenSSH's agent ships disabled; the WSL bridge needs it.
+            Name        = 'SshAgent'
+            Script      = 'Enable-SshAgent.ps1'
+            Description = 'Enabling the Windows OpenSSH agent service'
+            Admin       = $true
+            Tags        = @('config')
+        }
         # ── Current user ───────────────────────────────────────────────────
         @{
             # Not Admin: winget skips user-scope (portable) packages when elevated.
@@ -128,6 +136,13 @@
             Name        = 'WindowsSettings'
             Script      = 'Configure-WindowsSettings.ps1'
             Description = 'Configuring Windows settings'
+            Tags        = @('config')
+        }
+        @{
+            # After WingetPackages, which installs git.
+            Name        = 'Git'
+            Script      = 'Configure-Git.ps1'
+            Description = 'Applying git settings and using the Windows OpenSSH client'
             Tags        = @('config')
         }
         @{

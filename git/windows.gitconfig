@@ -1,0 +1,30 @@
+# Git settings for Windows, pulled into the global git config with include.path
+# by windows/Configure-Git.ps1. The include names this file in the repo, not
+# through a link: a failed include fails every git command.
+#
+# An include is read where it appears in ~/.gitconfig, so a value set after it
+# there wins. Configure-Git.ps1 reports such overrides.
+#
+# Not here, on purpose:
+# - core.sshCommand: it needs this machine's OpenSSH path, so the step sets it.
+# - core.pager = delta: lazygit and the shell aliases pick delta themselves
+#   (see delta/everforest.gitconfig).
+# - core.longpaths: Git for Windows' docs warn it breaks Explorer, cmd.exe and
+#   the msys toolchain, and leave it off by default.
+# - user.name, user.email and commit signing: personal, set them by hand.
+
+[push]
+    # The first push of a branch sets its upstream, instead of failing.
+    autoSetupRemote = true
+
+[fetch]
+    # Drop remote-tracking branches that were deleted on the remote.
+    prune = true
+
+[merge]
+    # Like diff3, minus the lines both sides share at the edges of a conflict.
+    conflictStyle = zdiff3
+
+[rerere]
+    # Record conflict resolutions and reuse them when the same conflict returns.
+    enabled = true
