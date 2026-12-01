@@ -169,6 +169,26 @@ if (-not $list.Succeeded) {
 $machines = @(($list.Output -join "`n") | ConvertFrom-Json)
 
 if ($machines.Count -eq 0) {
+    # A machine whose WSL distribution was deleted outside Podman leaves its
+    # connections behind, and init then refuses to reuse the name. With no
+    # machine there is nothing these can point to.
+    $stale = @()
+    $connections = Invoke-Native -FilePath $podman -Arguments @('system', 'connection', 'list', '--format', 'json') -Quiet -NoThrow
+    if ($connections.Succeeded -and "$($connections.Output)".Trim()) {
+        $stale = @(($connections.Output -join "`n" | ConvertFrom-Json) | ForEach-Object { $_.Name } |
+            Where-Object { $_ -in 'podman-machine-default', 'podman-machine-default-root' })
+    }
+    foreach ($name in $stale) {
+        # One connection per call: 'connection rm' takes a single name.
+        $remove = Invoke-Native -FilePath $podman -Arguments @('system', 'connection', 'rm', $name) -Quiet -NoThrow
+        if (-not $remove.Succeeded) {
+            return New-StepResult Failed "Could not remove the stale connection ${name}: $(($remove.Output | Select-Object -Last 3) -join ' / ')"
+        }
+    }
+    if ($stale.Count -gt 0) {
+        $changes += "removed stale connections ($($stale -join ', '))"
+    }
+
     Write-Action 'Creating the Podman machine (downloads a Fedora image; takes a few minutes)...'
     $init = Invoke-Native -FilePath $podman -Arguments @('machine', 'init', '--provider', 'wsl') -NoThrow
     if (-not $init.Succeeded) {

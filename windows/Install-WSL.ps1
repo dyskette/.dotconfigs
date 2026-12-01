@@ -154,11 +154,18 @@ if ($FeaturesOnly) {
     $enabled = @()
     $restart = $false
     foreach ($feature in 'Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform') {
-        $state = Get-WindowsOptionalFeature -Online -FeatureName $feature
-        if ($state.State -eq 'Enabled') { continue }
-        $result = Enable-WindowsOptionalFeature -Online -FeatureName $feature -NoRestart -All
+        # dism.exe rather than the Get/Enable-WindowsOptionalFeature cmdlets: in
+        # PowerShell 7 those run through an implicit Windows PowerShell session
+        # that failed here with "Class not registered" after minutes.
+        $info = Invoke-Native -FilePath dism.exe -Arguments @('/online', '/Get-FeatureInfo', "/FeatureName:$feature") -Quiet -NoThrow
+        # The state line is localized; on another language the feature is simply enabled again, which is a no-op.
+        if ($info.Succeeded -and @($info.Output | Where-Object { $_ -match '^\s*State\s*:\s*Enabled\s*$' }).Count -gt 0) { continue }
+        $result = Invoke-Native -FilePath dism.exe -Arguments @('/online', '/Enable-Feature', "/FeatureName:$feature", '/All', '/NoRestart') -Quiet -NoThrow
+        if ($result.ExitCode -notin 0, 3010) {
+            return New-StepResult Failed "Enabling $feature failed (dism exit $($result.ExitCode)): $(($result.Output | Select-Object -Last 3) -join ' / ')"
+        }
         $enabled += $feature
-        if ($result.RestartNeeded) { $restart = $true }
+        if ($result.ExitCode -eq 3010) { $restart = $true }
     }
     $configs = @(Set-WslgConfig -WslConfig $WslConfigPath -WslgConfig $WslgConfigPath)
 

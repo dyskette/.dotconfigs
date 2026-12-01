@@ -435,8 +435,11 @@ Describe 'Install-WSL.ps1' {
         $env:DOTCONFIGS_TEST_DISTROS = 'FedoraLinux-42'
 
         Mock Test-IsAdministrator { $true }
-        Mock Get-WindowsOptionalFeature { [pscustomobject]@{ State = 'Enabled' } }
-        Mock Enable-WindowsOptionalFeature { [pscustomobject]@{ RestartNeeded = $true } }
+        $env:DOTCONFIGS_TEST_FEATURES = 'Enabled'
+        Mock Invoke-Native {
+            Get-NativeResult @('Feature Name : x', "State : $env:DOTCONFIGS_TEST_FEATURES")
+        } -ParameterFilter { $FilePath -eq 'dism.exe' -and $Arguments[1] -eq '/Get-FeatureInfo' }
+        Mock Invoke-Native { Get-NativeResult -ExitCode 3010 } -ParameterFilter { $FilePath -eq 'dism.exe' -and $Arguments[1] -eq '/Enable-Feature' }
         Mock Invoke-Native { Get-NativeResult ($env:DOTCONFIGS_TEST_DISTROS -split ',') } -ParameterFilter { $Arguments[0] -eq '--list' }
         Mock Invoke-Native { $env:DOTCONFIGS_TEST_DISTROS += ',Ubuntu-24.04'; Get-NativeResult } -ParameterFilter { $Arguments[0] -eq '--install' }
         Mock Invoke-Native { Get-NativeResult } -ParameterFilter { $Arguments[0] -in '--update', '--set-default' }
@@ -445,11 +448,19 @@ Describe 'Install-WSL.ps1' {
     AfterEach { Clear-TestVariable }
 
     It 'asks for a restart after enabling features, without rebooting' {
-        Mock Get-WindowsOptionalFeature { [pscustomobject]@{ State = 'Disabled' } }
+        $env:DOTCONFIGS_TEST_FEATURES = 'Disabled'
         Mock Restart-Computer { throw 'must not reboot' }
         $result = Invoke-StepScript 'Install-WSL.ps1' ($parameters + @{ FeaturesOnly = $true })
         $result.Status | Should -Be 'RestartRequired'
-        Should -Invoke Enable-WindowsOptionalFeature -Times 2 -Exactly
+        Should -Invoke Invoke-Native -Times 2 -Exactly -ParameterFilter { $FilePath -eq 'dism.exe' -and $Arguments[1] -eq '/Enable-Feature' }
+    }
+
+    It 'fails when dism cannot enable a feature' {
+        $env:DOTCONFIGS_TEST_FEATURES = 'Disabled'
+        Mock Invoke-Native { Get-NativeResult @('Error: 0x800f080c') -ExitCode 50 } -ParameterFilter { $FilePath -eq 'dism.exe' -and $Arguments[1] -eq '/Enable-Feature' }
+        $result = Invoke-StepScript 'Install-WSL.ps1' ($parameters + @{ FeaturesOnly = $true })
+        $result.Status | Should -Be 'Failed'
+        $result.Message | Should -BeLike '*dism exit 50*'
     }
 
     It 'merges its keys into an existing .wslconfig, keeping other settings and a backup' {

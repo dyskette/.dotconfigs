@@ -416,6 +416,9 @@ Describe 'Install-Podman.ps1' {
             Get-NativeResult
         } -ParameterFilter { $Arguments[0] -eq 'machine' -and $Arguments[1] -eq 'start' }
         Mock Invoke-Native { Get-NativeResult @('host:') } -ParameterFilter { $Arguments[0] -eq 'info' }
+        $env:DOTCONFIGS_TEST_CONNECTIONS = '[]'
+        Mock Invoke-Native { Get-NativeResult @($env:DOTCONFIGS_TEST_CONNECTIONS) } -ParameterFilter { $Arguments[0] -eq 'system' -and $Arguments[2] -eq 'list' }
+        Mock Invoke-Native { Get-NativeResult } -ParameterFilter { $Arguments[0] -eq 'system' -and $Arguments[2] -eq 'rm' }
     }
 
     AfterEach { Get-ChildItem Env:\DOTCONFIGS_TEST_* | ForEach-Object { Remove-Item -LiteralPath "Env:\$($_.Name)" } }
@@ -427,6 +430,17 @@ Describe 'Install-Podman.ps1' {
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -like '*MSIINSTALLPERUSER=1*MACHINE_PROVIDER=wsl*' }
         Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'machine init --provider wsl' }
         Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'machine start' }
+    }
+
+    It 'removes the connections a deleted machine left behind before creating a new one' {
+        Write-FakePodman $podmanExe '6.2.1'
+        $env:DOTCONFIGS_TEST_CONNECTIONS = '[{"Name":"podman-machine-default"},{"Name":"podman-machine-default-root"},{"Name":"mine"}]'
+        $result = Invoke-StepScript 'Install-Podman.ps1' $parameters
+        $result.Status | Should -Be 'Success'
+        $result.Message | Should -BeLike '*removed stale connections*'
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'system connection rm podman-machine-default' }
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'system connection rm podman-machine-default-root' }
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'machine init --provider wsl' }
     }
 
     It 'skips when the latest Podman is installed and its machine is running' {
