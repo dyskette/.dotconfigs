@@ -1,0 +1,17 @@
+// Build Tools for Visual Studio 2022 (17.x) installation manifest: no IDE.
+// Used by the opt-in VSBuildTools2022 step (windows/steps.psd1), installed next
+// to Visual Studio 2026; both share one Visual Studio Installer.
+//
+// Only for components that the 18.x catalog no longer has. Keep everything else
+// in vsconfig.jsonc.
+{
+  "$schema": "https://json.schemastore.org/vsconfig.json",
+  "version": "1.0",
+  "components": [
+    // Azure Libraries for .NET (Azure SDK 2.9): puts msshrtmi.dll and
+    // Microsoft.WindowsAzure.ServiceRuntime.dll in the GAC, which .NET Framework
+    // apps that use RoleEnvironment (Cloud Services classic) load at runtime.
+    // Legacy: Cloud Services (classic) was retired on 2024-08-31.
+    "Microsoft.VisualStudio.Component.Azure.ClientLibs"
+  ]
+}

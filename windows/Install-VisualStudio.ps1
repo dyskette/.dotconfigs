@@ -27,7 +27,9 @@ winget package ID used for a fresh install.
 vswhere version range the installation must fall in.
 
 .PARAMETER ConfigPath
-Component manifest. Defaults to vs/vsconfig.jsonc in the repo.
+Component manifest. Defaults to vs/vsconfig.jsonc in the repo. A relative path
+is resolved against the repository root, so steps.psd1 can name other manifests
+the same way from the normal and the elevated window.
 
 .OUTPUTS
 Dotconfigs.StepResult. Exit code 3010 (reboot pending) is a Success with
@@ -67,6 +69,9 @@ function Find-VsInstance {
     (Invoke-Native -FilePath $vswhere -Arguments $arguments -Quiet).Output | Where-Object { $_ } | Select-Object -First 1
 }
 
+if (-not [IO.Path]::IsPathRooted($ConfigPath)) {
+    $ConfigPath = Join-Path (Split-Path $PSScriptRoot -Parent) $ConfigPath
+}
 if (-not (Test-Path -LiteralPath $ConfigPath)) {
     return New-StepResult Failed "Configuration not found: $ConfigPath"
 }

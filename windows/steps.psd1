@@ -74,6 +74,26 @@
             }
         }
         @{
+            # Side by side with Visual Studio 2026, for components its catalog
+            # dropped (Azure Libraries for .NET 2.9). After VisualStudio, so the
+            # 2026 bootstrapper sets up the newer shared installer first; both
+            # steps use that installer, and they run one after the other.
+            Name        = 'VSBuildTools2022'
+            Script      = 'Install-VisualStudio.ps1'
+            Description = 'Installing or updating Build Tools for Visual Studio 2022 from vs/buildtools2022.vsconfig.jsonc'
+            Admin       = $true
+            OptIn       = $true
+            # Not 'packages': -Only matches tags, so -Only packages would pull in
+            # this opt-in step while a full run leaves it out.
+            Tags        = @('legacy')
+            Parameters  = @{
+                Product      = 'Microsoft.VisualStudio.Product.BuildTools'
+                WingetId     = 'Microsoft.VisualStudio.2022.BuildTools'
+                VersionRange = '[17.0,18.0)'
+                ConfigPath   = 'vs\buildtools2022.vsconfig.jsonc'
+            }
+        }
+        @{
             # Windows OpenSSH's agent ships disabled; the WSL bridge needs it.
             Name        = 'SshAgent'
             Script      = 'Enable-SshAgent.ps1'

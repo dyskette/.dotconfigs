@@ -241,4 +241,13 @@ Describe 'Install-VisualStudio.ps1' {
         $parameters.ConfigPath = Join-Path $TestDrive 'missing.jsonc'
         (Invoke-StepScript 'Install-VisualStudio.ps1' $parameters).Status | Should -Be 'Failed'
     }
+
+    It 'resolves a relative configuration path against the repository root' {
+        Mock Invoke-Native { [pscustomobject]@{ Output = @('C:\VS'); Succeeded = $true; ExitCode = 0 } }
+        $parameters.ConfigPath = 'vs\buildtools2022.vsconfig.jsonc'
+        (Invoke-StepScript 'Install-VisualStudio.ps1' $parameters).Status | Should -Be 'Skipped'
+        Should -Invoke Invoke-Native -ParameterFilter {
+            $Arguments -contains '-requires' -and $Arguments -contains 'Microsoft.VisualStudio.Component.Azure.ClientLibs'
+        }
+    }
 }
