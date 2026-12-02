@@ -80,7 +80,7 @@ order. The design choices, and why:
 | `PackageManagers` | yes | packages | Makes sure winget works and updates it (critical) |
 | `Psql` | yes | packages | PostgreSQL client tools only (no server) |
 | `VisualStudio` | yes | packages | Installs Visual Studio or adds the components in `vs/vsconfig.jsonc` |
-| `VSBuildTools2022` | yes | legacy (opt-in) | Build Tools for Visual Studio 2022 (no IDE) with `vs/buildtools2022.vsconfig.jsonc`: components Visual Studio 2026 dropped, such as Azure Libraries for .NET 2.9 (`msshrtmi.dll`). Run with `-Only VSBuildTools2022` |
+| `AzureComputeEmulator` | yes | legacy (opt-in) | Azure Compute Emulator 2.9.7 from the Visual Studio 2022 catalog (SHA256-pinned, Microsoft signature checked): puts `msshrtmi` 2.7.0.0 in the GAC for .NET Framework apps that use `RoleEnvironment`. Visual Studio 2026 has no component for it. Run with `-Only AzureComputeEmulator` |
 | `SshAgent` | yes | config | Sets the Windows OpenSSH agent service to start automatically and starts it (the WSL agent bridge needs it) |
 | `WingetPackages` | | packages | `winget import` of `packages.jsonc`, unelevated (winget skips user-scope packages as Administrator) |
 | `Dotfiles` | yes | config | Links from `links.jsonc`; creates `~/.local/bin` and puts it on PATH |
@@ -112,7 +112,6 @@ The manifests are the source of truth for what gets installed and linked.
 | `language-tools.jsonc` | uv, cargo and go tools |
 | `links.jsonc` | Dotfile links: `source` (repo-relative), `target` (`%VARS%` expanded), `type` (`Junction` for folders, `SymbolicLink` for files), optional `post` command |
 | `../vs/vsconfig.jsonc` | Visual Studio components |
-| `../vs/buildtools2022.vsconfig.jsonc` | Build Tools 2022 components (opt-in step), only for what the 2026 catalog no longer has |
 | `../vs/extensions.jsonc`, `../vscode/extensions.json` | Editor extensions |
 
 Installs outside winget go to `~/.local/opt/<name>`, with their versions in
@@ -142,7 +141,8 @@ the cause, run the same command again: finished steps report `Skipped`.
 | winget exit `0x8A15000F` | Corrupt source index. Retried automatically after a reset; manually: `winget source reset --force`. |
 | `WingetPackages` `Partial` | One or more packages failed. Logs: `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir`. |
 | `Psql` fails with `0x80072EE2` | Download timeout, often a VPN tunnelling CloudFront ranges. Disconnect the VPN and run again. |
-| `VSBuildTools2022` `Partial`: no `msshrtmi.dll` | Check the GAC: `Get-ChildItem $env:WINDIR\Microsoft.NET\assembly -Recurse -Filter msshrtmi.dll`. Logs: `%TEMP%\dd_installer_*.log`. Remove it with the Visual Studio Installer (Build Tools 2022 > Uninstall). |
+| `AzureComputeEmulator` fails with a checksum mismatch or 404 | The VS 2022 catalog moved the payload. Take the new `url` and `sha256` of `Microsoft.Azure.Compute.Emulator.Exe` (x64) from a VS 2022 catalog and update `steps.psd1`. |
+| `AzureComputeEmulator` `Partial` | The installer ran but `msshrtmi` 2.7.0.0 is not in `%WINDIR%\Microsoft.NET\assembly\GAC_*`. Logs: `%TEMP%\emulator*.log`. Uninstall: "Microsoft Azure Compute Emulator - v2.9.7" in Apps. |
 | "Visual Studio is running; close it" | VSIXInstaller cannot modify a running instance. Close Visual Studio and run again. |
 | "is a program from it still running?" | An upgrade could not replace an install in use (OpenCode, a release tool). The old install was kept; close the program and run again. |
 | "symbolic links need Administrator or Developer Mode" | `Configure-Dotfiles.ps1` was run directly, unelevated. Run it through the orchestrator, or enable Developer Mode. |

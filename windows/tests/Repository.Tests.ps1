@@ -24,7 +24,7 @@ BeforeDiscovery {
     $hasWindowsPowerShell = [bool](Get-Command powershell.exe -ErrorAction SilentlyContinue)
     $hasAnalyzer = [bool](Get-Module -ListAvailable PSScriptAnalyzer)
 
-    $manifests = 'windows/github-packages.jsonc', 'windows/packages.jsonc', 'vs/vsconfig.jsonc', 'vs/buildtools2022.vsconfig.jsonc', 'vs/extensions.jsonc' |
+    $manifests = 'windows/github-packages.jsonc', 'windows/packages.jsonc', 'vs/vsconfig.jsonc', 'vs/extensions.jsonc' |
         ForEach-Object { @{ Name = $_; Path = Join-Path $root $_ } }
 }
 
