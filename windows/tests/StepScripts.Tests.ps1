@@ -241,100 +241,13 @@ Describe 'Install-VisualStudio.ps1' {
         $parameters.ConfigPath = Join-Path $TestDrive 'missing.jsonc'
         (Invoke-StepScript 'Install-VisualStudio.ps1' $parameters).Status | Should -Be 'Failed'
     }
-}
 
-Describe 'Install-AzureComputeEmulator.ps1' {
-    BeforeAll {
-        $registryPath = 'HKCU:\Software\DotconfigsTests\AzureEmulator'
-
-        # What the real installer leaves behind: the detect value and a GAC entry.
-        function Install-FakeEmulator([string]$Version = '2.9.8999.43', [switch]$WithGac) {
-            New-Item -Path $registryPath -Force | Out-Null
-            Set-ItemProperty -Path $registryPath -Name FullVersion -Value $Version
-            if ($WithGac) {
-                $dir = Join-Path $TestDrive 'gac\GAC_64\msshrtmi\2.7.0.0__31bf3856ad364e35'
-                New-Item -ItemType Directory -Path $dir -Force | Out-Null
-                Set-Content (Join-Path $dir 'msshrtmi.dll') 'x'
-            }
+    It 'resolves a relative configuration path against the repository root' {
+        Mock Invoke-Native { [pscustomobject]@{ Output = @('C:\VS'); Succeeded = $true; ExitCode = 0 } }
+        $parameters.ConfigPath = 'vs\buildtools2022.vsconfig.jsonc'
+        (Invoke-StepScript 'Install-VisualStudio.ps1' $parameters).Status | Should -Be 'Skipped'
+        Should -Invoke Invoke-Native -ParameterFilter {
+            $Arguments -contains '-requires' -and $Arguments -contains 'Microsoft.VisualStudio.Component.Azure.Compute.Emulator'
         }
-    }
-
-    BeforeEach {
-        Remove-Item -Path $registryPath -Recurse -Force -ErrorAction SilentlyContinue # safe: HKCU test key
-        Remove-Item -Path (Join-Path $TestDrive 'gac') -Recurse -Force -ErrorAction SilentlyContinue # safe: Pester test drive
-        $parameters = @{
-            Uri           = 'https://download.example/pr/abc/MicrosoftAzureComputeEmulator-x64.exe'
-            Sha256        = 'd538ba12'
-            RegistryPath  = $registryPath
-            AssemblyRoots = @(Join-Path $TestDrive 'gac')
-        }
-        Mock Invoke-Download { Set-Content $OutFile 'payload'; $OutFile }
-        Mock Get-AuthenticodeSignature {
-            [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation' } }
-        }
-        Mock Start-Process { Install-FakeEmulator -WithGac; [pscustomobject]@{ ExitCode = 0 } }
-    }
-
-    AfterAll {
-        Remove-Item -Path 'HKCU:\Software\DotconfigsTests' -Recurse -Force -ErrorAction SilentlyContinue # safe: HKCU test key
-    }
-
-    It 'skips when the emulator is current and msshrtmi is in the GAC' {
-        Install-FakeEmulator -WithGac
-        (Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters).Status | Should -Be 'Skipped'
-        Should -Invoke Invoke-Download -Times 0 -Exactly
-        Should -Invoke Start-Process -Times 0 -Exactly
-    }
-
-    It 'downloads with the pinned hash, runs the installer quietly and confirms the GAC entry' {
-        $result = Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters
-        $result.Status | Should -Be 'Success'
-        $result.Data.Version | Should -Be '2.9.8999.43'
-        @($result.Data.Msshrtmi) | Should -HaveCount 1
-        Should -Invoke Invoke-Download -Times 1 -Exactly -ParameterFilter { $Sha256 -eq 'D538BA12' }
-        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
-            $FilePath -like '*MicrosoftAzureComputeEmulator-x64.exe' -and $ArgumentList -eq '/quiet'
-        }
-    }
-
-    It 'reinstalls when the emulator is registered but msshrtmi is missing from the GAC' {
-        Install-FakeEmulator
-        (Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters).Status | Should -Be 'Success'
-        Should -Invoke Start-Process -Times 1 -Exactly
-    }
-
-    It 'refuses to run a download that is not signed by Microsoft' {
-        Mock Get-AuthenticodeSignature { [pscustomobject]@{ Status = 'HashMismatch'; SignerCertificate = $null } }
-        $result = Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters
-        $result.Status | Should -Be 'Failed'
-        $result.Message | Should -BeLike '*not validly signed*'
-        Should -Invoke Start-Process -Times 0 -Exactly
-    }
-
-    It 'fails when the download or its checksum fails' {
-        Mock Invoke-Download { throw [IO.InvalidDataException]::new('Checksum mismatch') }
-        $result = Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters
-        $result.Status | Should -Be 'Failed'
-        $result.Message | Should -BeLike '*Checksum mismatch*'
-        Should -Invoke Start-Process -Times 0 -Exactly
-    }
-
-    It 'fails with the exit code and log location on an installer error' {
-        Mock Start-Process { [pscustomobject]@{ ExitCode = 1603 } }
-        $result = Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters
-        $result.Status | Should -Be 'Failed'
-        $result.Message | Should -BeLike '*1603*emulator*.log*'
-    }
-
-    It 'reports Partial when the installer succeeds but msshrtmi is not in the GAC' {
-        Mock Start-Process { Install-FakeEmulator; [pscustomobject]@{ ExitCode = 0 } }
-        (Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters).Status | Should -Be 'Partial'
-    }
-
-    It 'recommends a restart on exit code 3010' {
-        Mock Start-Process { Install-FakeEmulator -WithGac; [pscustomobject]@{ ExitCode = 3010 } }
-        $result = Invoke-StepScript 'Install-AzureComputeEmulator.ps1' $parameters
-        $result.Status | Should -Be 'Success'
-        $result.Data.RestartRecommended | Should -BeTrue
     }
 }

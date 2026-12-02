@@ -74,21 +74,23 @@
             }
         }
         @{
-            # Legacy: puts msshrtmi 2.7.0.0 in the GAC for .NET Framework apps
-            # that call RoleEnvironment (Cloud Services classic). Visual Studio
-            # 2026 has no component for it; the URL and hash are the VS 2022
-            # catalog's Microsoft.Azure.Compute.Emulator.Exe (x64) payload.
-            # Opt-in and only tagged legacy: -Only matches tags, so a packages
-            # tag would pull it into -Only packages runs.
-            Name        = 'AzureComputeEmulator'
-            Script      = 'Install-AzureComputeEmulator.ps1'
-            Description = 'Installing the Azure Compute Emulator 2.9.7 (msshrtmi for Cloud Services apps)'
+            # Side by side with Visual Studio 2026, for components its catalog
+            # dropped (the Azure Compute Emulator, for msshrtmi). After VisualStudio, so the
+            # 2026 bootstrapper sets up the newer shared installer first; both
+            # steps use that installer, and they run one after the other.
+            Name        = 'VSBuildTools2022'
+            Script      = 'Install-VisualStudio.ps1'
+            Description = 'Installing or updating Build Tools for Visual Studio 2022 from vs/buildtools2022.vsconfig.jsonc'
             Admin       = $true
             OptIn       = $true
+            # Not 'packages': -Only matches tags, so -Only packages would pull in
+            # this opt-in step while a full run leaves it out.
             Tags        = @('legacy')
             Parameters  = @{
-                Uri    = 'https://download.visualstudio.microsoft.com/download/pr/1d2b7547-8e25-4bd1-b74a-b64fa58b8d2b/d538ba128fd112d342efac95ba5b11141069b83c4574fde4b1d0db1fb774dbfe/MicrosoftAzureComputeEmulator-x64.exe'
-                Sha256 = 'd538ba128fd112d342efac95ba5b11141069b83c4574fde4b1d0db1fb774dbfe'
+                Product      = 'Microsoft.VisualStudio.Product.BuildTools'
+                WingetId     = 'Microsoft.VisualStudio.2022.BuildTools'
+                VersionRange = '[17.0,18.0)'
+                ConfigPath   = 'vs\buildtools2022.vsconfig.jsonc'
             }
         }
         @{
