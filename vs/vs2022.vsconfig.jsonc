@@ -1,0 +1,21 @@
+// Visual Studio 2022 (17.x) installation manifest, used by the opt-in VS2022
+// step (windows/steps.psd1). Installed next to Visual Studio 2026; both share
+// one Visual Studio Installer, which lists, updates and uninstalls what is here.
+//
+// Only for components that the 18.x catalog no longer has, and that Build Tools
+// 2022 cannot install ("Cannot find package ... in product graph"): they sit
+// under IDE workloads. No workload is listed, so this stays a minimal IDE.
+// Keep everything else in vsconfig.jsonc.
+{
+  "$schema": "https://json.schemastore.org/vsconfig.json",
+  "version": "1.0",
+  "components": [
+    // Azure Compute Emulator 2.9.7 (Azure development > Cloud Services tools):
+    // registers msshrtmi 2.7.0.0 and Microsoft.WindowsAzure.ServiceRuntime in
+    // the GAC, which .NET Framework apps that use RoleEnvironment load at runtime.
+    // Not 'Azure.ClientLibs': its trimmed Azure Libraries MSI has no msshrtmi;
+    // not 'Azure.AuthoringTools': its msshrtmi is plain files, not in the GAC.
+    // Legacy: Cloud Services (classic) was retired on 2024-08-31.
+    "Microsoft.VisualStudio.Component.Azure.Compute.Emulator"
+  ]
+}

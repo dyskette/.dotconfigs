@@ -244,7 +244,7 @@ Describe 'Install-VisualStudio.ps1' {
 
     It 'resolves a relative configuration path against the repository root' {
         Mock Invoke-Native { [pscustomobject]@{ Output = @('C:\VS'); Succeeded = $true; ExitCode = 0 } }
-        $parameters.ConfigPath = 'vs\buildtools2022.vsconfig.jsonc'
+        $parameters.ConfigPath = 'vs\vs2022.vsconfig.jsonc'
         (Invoke-StepScript 'Install-VisualStudio.ps1' $parameters).Status | Should -Be 'Skipped'
         Should -Invoke Invoke-Native -ParameterFilter {
             $Arguments -contains '-requires' -and $Arguments -contains 'Microsoft.VisualStudio.Component.Azure.Compute.Emulator'

@@ -80,7 +80,7 @@ order. The design choices, and why:
 | `PackageManagers` | yes | packages | Makes sure winget works and updates it (critical) |
 | `Psql` | yes | packages | PostgreSQL client tools only (no server) |
 | `VisualStudio` | yes | packages | Installs Visual Studio or adds the components in `vs/vsconfig.jsonc` |
-| `VSBuildTools2022` | yes | legacy (opt-in) | Build Tools for Visual Studio 2022 (no IDE) with `vs/buildtools2022.vsconfig.jsonc`: components Visual Studio 2026 dropped, such as the Azure Compute Emulator 2.9.7, which puts `msshrtmi` 2.7.0.0 in the GAC. Run with `-Only VSBuildTools2022` |
+| `VS2022` | yes | legacy (opt-in) | A minimal Visual Studio 2022 Enterprise with `vs/vs2022.vsconfig.jsonc`: components Visual Studio 2026 dropped and Build Tools 2022 cannot install, such as the Azure Compute Emulator 2.9.7, which puts `msshrtmi` 2.7.0.0 in the GAC. Run with `-Only VS2022` |
 | `SshAgent` | yes | config | Sets the Windows OpenSSH agent service to start automatically and starts it (the WSL agent bridge needs it) |
 | `WingetPackages` | | packages | `winget import` of `packages.jsonc`, unelevated (winget skips user-scope packages as Administrator) |
 | `Dotfiles` | yes | config | Links from `links.jsonc`; creates `~/.local/bin` and puts it on PATH |
@@ -105,14 +105,14 @@ The manifests are the source of truth for what gets installed and linked.
 
 | File | Contents |
 |------|----------|
-| `steps.psd1` | Steps: order, Admin, Critical, opt-in, tags, parameters (Visual Studio edition and version range, PostgreSQL major version) |
+| `steps.psd1` | Steps: order, Admin, Critical, opt-in, tags, parameters (Visual Studio editions and version ranges, PostgreSQL major version) |
 | `packages.jsonc` | winget packages |
 | `../git/windows.gitconfig` | Git settings included into `~/.gitconfig` by the `Git` step |
 | `github-packages.jsonc` | Tools taken from GitHub releases; per entry an optional `version` pin and `require_checksum` |
 | `language-tools.jsonc` | uv, cargo and go tools |
 | `links.jsonc` | Dotfile links: `source` (repo-relative), `target` (`%VARS%` expanded), `type` (`Junction` for folders, `SymbolicLink` for files), optional `post` command |
 | `../vs/vsconfig.jsonc` | Visual Studio components |
-| `../vs/buildtools2022.vsconfig.jsonc` | Build Tools 2022 components (opt-in step), only for what the 2026 catalog no longer has |
+| `../vs/vs2022.vsconfig.jsonc` | Visual Studio 2022 components (opt-in step), only for what the 2026 catalog no longer has |
 | `../vs/extensions.jsonc`, `../vscode/extensions.json` | Editor extensions |
 
 Installs outside winget go to `~/.local/opt/<name>`, with their versions in
@@ -142,7 +142,7 @@ the cause, run the same command again: finished steps report `Skipped`.
 | winget exit `0x8A15000F` | Corrupt source index. Retried automatically after a reset; manually: `winget source reset --force`. |
 | `WingetPackages` `Partial` | One or more packages failed. Logs: `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir`. |
 | `Psql` fails with `0x80072EE2` | Download timeout, often a VPN tunnelling CloudFront ranges. Disconnect the VPN and run again. |
-| `VSBuildTools2022` `Partial`: no `msshrtmi.dll` | Check the GAC: `Get-ChildItem $env:WINDIR\Microsoft.NET\assembly -Recurse -Filter msshrtmi.dll`. Logs: `%TEMP%\dd_installer_*.log`. Remove it with the Visual Studio Installer (Build Tools 2022 > Uninstall). |
+| `VS2022` `Partial` | Setup exited 0 but skipped a component. Search `%TEMP%\dd_installer_*.log` for "Cannot find package": the component is not in that product's graph. For `msshrtmi`, check the GAC: `Get-ChildItem $env:WINDIR\Microsoft.NET\assembly -Recurse -Filter msshrtmi.dll`. Remove it all with the Visual Studio Installer (Visual Studio Enterprise 2022 > Uninstall). |
 | "Visual Studio is running; close it" | VSIXInstaller cannot modify a running instance. Close Visual Studio and run again. |
 | "is a program from it still running?" | An upgrade could not replace an install in use (OpenCode, a release tool). The old install was kept; close the program and run again. |
 | "symbolic links need Administrator or Developer Mode" | `Configure-Dotfiles.ps1` was run directly, unelevated. Run it through the orchestrator, or enable Developer Mode. |

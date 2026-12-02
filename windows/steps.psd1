@@ -74,23 +74,26 @@
             }
         }
         @{
-            # Side by side with Visual Studio 2026, for components its catalog
-            # dropped (the Azure Compute Emulator, for msshrtmi). After VisualStudio, so the
-            # 2026 bootstrapper sets up the newer shared installer first; both
-            # steps use that installer, and they run one after the other.
-            Name        = 'VSBuildTools2022'
+            # A minimal Visual Studio 2022 side by side with 2026, for components
+            # the 2026 catalog dropped (the Azure Compute Emulator, for msshrtmi).
+            # Not Build Tools 2022: its product graph has no Cloud Services
+            # components. After VisualStudio, so the 2026 bootstrapper sets up the
+            # newer shared installer first; both steps use that installer, and
+            # they run one after the other. The [17.0,18.0) range keeps it from
+            # ever touching the 2026 (18.x) instance.
+            Name        = 'VS2022'
             Script      = 'Install-VisualStudio.ps1'
-            Description = 'Installing or updating Build Tools for Visual Studio 2022 from vs/buildtools2022.vsconfig.jsonc'
+            Description = 'Installing or updating Visual Studio 2022 from vs/vs2022.vsconfig.jsonc'
             Admin       = $true
             OptIn       = $true
             # Not 'packages': -Only matches tags, so -Only packages would pull in
             # this opt-in step while a full run leaves it out.
             Tags        = @('legacy')
             Parameters  = @{
-                Product      = 'Microsoft.VisualStudio.Product.BuildTools'
-                WingetId     = 'Microsoft.VisualStudio.2022.BuildTools'
+                Product      = 'Microsoft.VisualStudio.Product.Enterprise'
+                WingetId     = 'Microsoft.VisualStudio.2022.Enterprise'
                 VersionRange = '[17.0,18.0)'
-                ConfigPath   = 'vs\buildtools2022.vsconfig.jsonc'
+                ConfigPath   = 'vs\vs2022.vsconfig.jsonc'
             }
         }
         @{
