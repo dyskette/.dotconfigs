@@ -223,10 +223,10 @@ local function setup_language_servers()
   })
 end
 
---- The language servers in use. Which filetypes start each one comes from its
---- resolved config (nvim-lspconfig's lsp/<server>.lua plus the overrides
---- above). cs and razor are missing on purpose: roslyn.nvim enables its
---- server itself.
+--- The language servers in use. Which filetypes start each one is up to
+--- vim.lsp.enable(), from its resolved config (nvim-lspconfig's
+--- lsp/<server>.lua plus the overrides above). cs and razor are missing on
+--- purpose: roslyn.nvim enables its server itself.
 local servers = {
   "lua_ls",
   "bashls",
@@ -247,61 +247,25 @@ local servers = {
   "rust_analyzer",
 }
 
--- Enable language servers dynamically based on file type
+--- Enable every server; vim.lsp.enable() starts each one on its filetypes,
+--- and attaches to the buffers already open (the plugin loads on LazyFile,
+--- after their FileType has fired).
+---
+--- First, a server whose cmd is a plain list is pointed at the program behind
+--- mason's Windows shim (see config/mason_cmd.lua). vim.lsp.config[server] is
+--- the resolved config, so this covers nvim-lspconfig's commands and the
+--- overrides above alike. A cmd that is a function (nvim-lspconfig's for the
+--- vscode-* servers, eslint, yamlls, powershell_es) is left as is.
 local function enable_language_servers()
-  -- Filetype -> servers, built once from the configs' filetypes.
-  local servers_by_filetype = vim.defaulttable()
   for _, server in ipairs(servers) do
-    for _, ft in ipairs(vim.lsp.config[server] and vim.lsp.config[server].filetypes or {}) do
-      table.insert(servers_by_filetype[ft], server)
-    end
-  end
-
-  -- Track which servers have already been enabled
-  local enabled_servers = {}
-  local group = vim.api.nvim_create_augroup("dyskette_lsp_filetype", { clear = true })
-
-  -- Once per server: start it without mason's Windows shim (see
-  -- config/mason_cmd.lua), then enable it. vim.lsp.config[server] is the
-  -- resolved config, nvim-lspconfig's lsp/ files included, so this works for
-  -- the commands defined above and the ones taken from nvim-lspconfig alike.
-  local function enable(server)
-    if enabled_servers[server] then
-      return
-    end
-    enabled_servers[server] = true
     local cmd = vim.lsp.config[server] and vim.lsp.config[server].cmd
     local direct = type(cmd) == "table" and mason_cmd.resolve(cmd[1])
     if direct then
       vim.lsp.config(server, { cmd = vim.list_extend(direct, cmd, 2) })
     end
-    vim.lsp.enable(server)
   end
-
-  local function enable_for(ft)
-    -- rawget: looking up a filetype no server has must not add it.
-    for _, server in ipairs(rawget(servers_by_filetype, ft) or {}) do
-      enable(server)
-    end
-  end
-
-  vim.api.nvim_create_autocmd("FileType", {
-    desc = "Enable LSP servers per filetype",
-    group = group,
-    callback = function(args)
-      enable_for(args.match)
-    end,
-  })
-
-  -- The plugin loads on LazyFile, after the FileType event of the buffer that
-  -- triggered it (or of files opened from the command line) has already
-  -- fired. vim.lsp.enable() re-runs FileType for existing buffers itself, so
-  -- enabling is enough.
-  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= "" then
-      enable_for(vim.bo[buf].filetype)
-    end
-  end
+  -- One call for all of them: each call re-runs FileType on every open buffer.
+  vim.lsp.enable(servers)
 end
 
 -- Inlay hints and code lenses, for every server that offers them: roslyn's
