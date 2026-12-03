@@ -163,12 +163,15 @@ impl ZellijPlugin for State {
             cols,
         );
         print_text_with_coordinates(prompt, 0, 0, Some(cols), None);
+        if rows >= 3 {
+            print_text_with_coordinates(view::separator_line(cols), 0, 1, Some(cols), None);
+        }
 
-        // The notices, then the rows, between the prompt and the header,
+        // The notices, then the rows, between the separator and the header,
         // scrolled so the pointer's row is one of them. The notices give way
         // to the list when the pane is short: at most half its lines.
-        let mut first_row = 1;
-        let room = rows.saturating_sub(2);
+        let mut first_row = if rows >= 3 { 2 } else { 1 };
+        let room = rows.saturating_sub(first_row + 1);
         for notice in self.notices.values().take(room / 2) {
             print_text_with_coordinates(view::notice_line(notice), 0, first_row, Some(cols), None);
             first_row += 1;

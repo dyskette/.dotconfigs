@@ -2,7 +2,8 @@
 //! Zellij's `Text` so the colors come from the Zellij theme.
 //!
 //! ```text
-//!  project ❯ ──────────────────────────────── 5/5
+//!  project ❯                                 5/5
+//! ─────────────────────────────────────────────────
 //! ▌● api
 //!  ● dotconfigs                ● here
 //!  z notes                   ~/notes
@@ -40,10 +41,9 @@ const LABEL_WIDTH: usize = 24;
 const HERE: &str = "● here";
 
 /// The prompt line: the prompt (`asking`, when the picker asks something,
-/// as tmux's picker changed fzf's prompt), the query, a dim separator up to
-/// the match count, and the count at the right edge, as fzf's
-/// `--info=inline-right` draws it. The query is plain, not bold
-/// (fzf/fzfrc's `query:-1:regular`).
+/// as tmux's picker changed fzf's prompt), the query, and the dim match
+/// count at the right edge, as fzf's `--info=inline-right` draws it. The
+/// query is plain, not bold (fzf/fzfrc's `query:-1:regular`).
 pub fn prompt_line(
     asking: Option<&str>,
     query: &str,
@@ -57,9 +57,9 @@ pub fn prompt_line(
     } else {
         format!("{query} ")
     };
-    let count = format!(" {matched}/{total}");
+    let count = format!(" {matched}/{total} ");
     let used = display_width(prompt) + display_width(&typed) + display_width(&count);
-    let fill = SEPARATOR.to_string().repeat(cols.saturating_sub(used));
+    let fill = " ".repeat(cols.saturating_sub(used));
     let line = format!("{prompt}{typed}{fill}{count}");
     let prompt_end = prompt.chars().count();
     let typed_end = prompt_end + typed.chars().count();
@@ -67,6 +67,14 @@ pub fn prompt_line(
         .color_range(PROMPT_COLOR, 0..prompt_end)
         .unbold_range(prompt_end..typed_end)
         .dim_range(typed_end..)
+}
+
+/// The dim line under the prompt, across the list's width, as fzf/fzfrc's
+/// `--separator='─'` draws it.
+pub fn separator_line(cols: usize) -> Text {
+    Text::from(SEPARATOR.to_string().repeat(cols))
+        .dim_all()
+        .unbold_all()
 }
 
 /// One row of the list. Columns: pointer, marker, label (padded), path, and
@@ -219,29 +227,36 @@ mod tests {
     fn the_prompt_line_fills_the_width_with_the_count_at_the_right() {
         let line = prompt_line(None, "", 5, 42, 40);
         assert_eq!(display_width(line.content()), 40);
-        assert!(line.content().starts_with(" project ❯ ─"));
-        assert!(line.content().ends_with("─ 5/42"));
+        assert!(line.content().starts_with(" project ❯  "));
+        assert!(line.content().ends_with("  5/42 "));
+        assert!(!line.content().contains(SEPARATOR));
     }
 
     #[test]
     fn the_query_follows_the_prompt() {
         let line = prompt_line(None, "api", 2, 42, 40);
         assert_eq!(display_width(line.content()), 40);
-        assert!(line.content().starts_with(" project ❯ api ─"));
-        assert!(line.content().ends_with("─ 2/42"));
+        assert!(line.content().starts_with(" project ❯ api  "));
+        assert!(line.content().ends_with("  2/42 "));
     }
 
     #[test]
     fn a_question_takes_the_prompts_place() {
         let line = prompt_line(Some(" kill api? ctrl-x again ❯ "), "", 5, 42, 40);
         assert_eq!(display_width(line.content()), 40);
-        assert!(line.content().starts_with(" kill api? ctrl-x again ❯ ─"));
+        assert!(line.content().starts_with(" kill api? ctrl-x again ❯  "));
     }
 
     #[test]
     fn a_narrow_prompt_line_keeps_the_prompt_and_the_count() {
         let line = prompt_line(None, "", 5, 42, 3);
-        assert_eq!(line.content(), " project ❯  5/42");
+        assert_eq!(line.content(), " project ❯  5/42 ");
+    }
+
+    #[test]
+    fn the_separator_spans_the_width() {
+        let line = separator_line(12);
+        assert_eq!(line.content(), "─".repeat(12));
     }
 
     #[test]
