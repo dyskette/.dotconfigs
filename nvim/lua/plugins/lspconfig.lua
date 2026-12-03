@@ -392,7 +392,7 @@ return {
     config = lsp_config,
     dependencies = {
       -- Mason for automatic LSP server installation
-      { "williamboman/mason.nvim" },
+      { "mason-org/mason.nvim" },
 
       -- Blink completion engine
       { "saghen/blink.cmp" },
@@ -436,7 +436,7 @@ return {
   },
 
   {
-    "williamboman/mason.nvim",
+    "mason-org/mason.nvim",
     -- Loaded as a dependency of nvim-lspconfig (LazyFile) and of
     -- mason-tool-installer (VeryLazy); it is also what puts mason's bin
     -- directory on PATH for conform's formatters.
@@ -469,7 +469,7 @@ return {
       end))
     end,
     dependencies = {
-      { "williamboman/mason.nvim" },
+      { "mason-org/mason.nvim" },
       -- Only for its lspconfig -> package name mapping. automatic_enable off:
       -- servers are enabled by enable_language_servers(), after the shim
       -- rewrite.
