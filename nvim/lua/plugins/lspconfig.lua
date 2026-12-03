@@ -77,55 +77,25 @@ local function setup_language_servers()
   -- Scripting Languages
   -- ==================
 
-  -- Lua Language Server
-  vim.lsp.config.lua_ls = {
-    cmd = { "lua-language-server" },
-    filetypes = { "lua" },
-    root_markers = { ".luarc.json", ".luarc.jsonc", ".stylua.toml" },
-  }
+  -- Only what differs from nvim-lspconfig's lsp/<server>.lua is set here; its
+  -- cmd, filetypes and root detection are used as they are. lua_ls, bashls,
+  -- cssls, html, eslint, lemminx, taplo, dartls and rust_analyzer need nothing
+  -- else, so they have no entry. A server whose cmd is a plain list still
+  -- starts without mason's Windows shim (enable_language_servers).
 
-  -- Bash Language Server
-  vim.lsp.config.bashls = {
-    cmd = { "bash-language-server", "start" },
-    filetypes = { "sh", "bash" },
-    root_markers = { ".git" },
-  }
-
-  -- PowerShell Editor Services
-  vim.lsp.config.powershell_es = {
+  -- PowerShell Editor Services. bundle_path points nvim-lspconfig's command at
+  -- mason's copy; without it, every start runs pwsh once to look the module up.
+  -- That command runs under the normal execution policy (RemoteSigned here;
+  -- the scripts are signed). If a policy ever blocks them, put back a cmd with
+  -- -ExecutionPolicy Bypass.
+  vim.lsp.config("powershell_es", {
     bundle_path = vim.fn.expand("$MASON/packages/powershell-editor-services/PowerShellEditorServices"),
-    cmd = {
-      "pwsh",
-      "-NoLogo",
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      vim.fn.expand("$MASON/packages/powershell-editor-services/PowerShellEditorServices/Start-EditorServices.ps1"),
-      "-HostName",
-      "nvim",
-      "-HostProfileId",
-      "0",
-      "-HostVersion",
-      "1.0.0",
-      "-LogLevel",
-      "Warning",
-      -- Without these, PSES writes PowerShellEditorServices.json (and its
-      -- logs) into nvim's working directory, i.e. every project's root.
-      "-SessionDetailsPath",
-      vim.fn.stdpath("cache") .. "/powershell_es.session.json",
-      "-LogPath",
-      vim.fn.stdpath("cache") .. "/powershell_es.log",
-      "-Stdio",
-    },
-    filetypes = { "ps1", "psm1", "psd1" },
-    root_markers = { ".git" },
     settings = {
       powershell = {
         codeFormatting = { preset = "OTBS" },
       },
     },
-  }
+  })
 
   -- Python Language Servers
   --
@@ -193,11 +163,10 @@ local function setup_language_servers()
   -- JavaScript/TypeScript
   -- ====================
 
-  -- VTSLS - Modern TypeScript Language Server with Vue support
-  vim.lsp.config.vtsls = {
-    cmd = { "vtsls", "--stdio" },
+  -- VTSLS, with vue added to nvim-lspconfig's filetypes: it is what answers
+  -- TypeScript in .vue files, through @vue/typescript-plugin.
+  vim.lsp.config("vtsls", {
     filetypes = { "typescript", "javascript", "javascriptreact", "typescriptreact", "vue" },
-    root_markers = { "tsconfig.json", "package.json", "jsconfig.json", ".git" },
     settings = {
       vtsls = {
         tsserver = {
@@ -212,40 +181,17 @@ local function setup_language_servers()
         },
       },
     },
-  }
-  -- ESLint Language Server
-  vim.lsp.config.eslint = {
-    cmd = { "vscode-eslint-language-server", "--stdio" },
-    filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact", "vue" },
-    root_markers = { ".eslintrc.js", ".eslintrc.json", "eslint.config.js" },
-  }
+  })
 
   -- Vue Language Server: nvim-lspconfig's lsp/vue_ls.lua is used as is. Since
   -- v3 it only handles templates/CSS and forwards TypeScript requests to vtsls,
   -- which loads @vue/typescript-plugin (configured above), so it needs no tsdk.
 
-  -- Web Technologies
-  -- ===============
-
-  -- HTML Language Server
-  vim.lsp.config.html = {
-    cmd = { "vscode-html-language-server", "--stdio" },
-    filetypes = { "html", "templ" },
-    root_markers = { "package.json", ".git" },
-  }
-
-  -- CSS Language Server
-  vim.lsp.config.cssls = {
-    cmd = { "vscode-css-language-server", "--stdio" },
-    filetypes = { "css", "scss", "less" },
-    root_markers = { "package.json", ".git" },
-  }
+  -- Common file formats
+  -- ===================
 
   -- JSON Language Server with schema support
-  vim.lsp.config.jsonls = {
-    cmd = { "vscode-json-language-server", "--stdio" },
-    filetypes = { "json", "jsonc" },
-    root_markers = { "package.json", ".git" },
+  vim.lsp.config("jsonls", {
     settings = {
       json = {
         validate = { enable = true },
@@ -256,13 +202,10 @@ local function setup_language_servers()
       -- Use external schema store for better JSON validation
       config.settings.json.schemas = require("schemastore").json.schemas()
     end,
-  }
+  })
 
   -- YAML Language Server with schema support
-  vim.lsp.config.yamlls = {
-    cmd = { "yaml-language-server", "--stdio" },
-    filetypes = { "yaml", "yml" },
-    root_markers = { ".git" },
+  vim.lsp.config("yamlls", {
     settings = {
       yaml = {
         schemaStore = {
@@ -277,38 +220,7 @@ local function setup_language_servers()
       -- Use external schema store for better YAML validation
       config.settings.yaml.schemas = require("schemastore").yaml.schemas()
     end,
-  }
-
-  -- XML Language Server
-  vim.lsp.config.lemminx = {
-    cmd = { "lemminx" },
-    filetypes = { "xml", "xsd", "xsl", "xslt", "svg" },
-    root_markers = { ".git" },
-  }
-
-  -- TOML Language Server
-  vim.lsp.config.taplo = {
-    cmd = { "taplo", "lsp", "stdio" },
-    filetypes = { "toml" },
-    root_markers = { ".git" },
-  }
-
-  -- Other Languages
-  -- ==============
-
-  -- Dart Language Server
-  vim.lsp.config.dartls = {
-    cmd = { "dart", "language-server", "--protocol=lsp" },
-    filetypes = { "dart" },
-    root_markers = { "pubspec.yaml" },
-  }
-
-  -- Rust Analyzer
-  vim.lsp.config.rust_analyzer = {
-    cmd = { "rust-analyzer" },
-    filetypes = { "rust" },
-    root_markers = { "Cargo.toml", "rust-project.json" },
-  }
+  })
 end
 
 -- Enable language servers dynamically based on file type
