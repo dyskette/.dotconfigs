@@ -53,7 +53,9 @@ local function treesitter_init(plugin)
   -- skips the junctions; appended, so the site and config queries still win.
   vim.opt.runtimepath:append(plugin.dir .. "/runtime")
 
-  vim.cmd.syntax("off")
+  -- Regex syntax stays on as the fallback: vim.treesitter.start() turns it off
+  -- per buffer, so only filetypes without a parser (or with one still
+  -- installing) and snacks.bigfile buffers are highlighted by it.
 
   vim.api.nvim_create_autocmd("User", {
     pattern = utils.events.VeryLazy,
