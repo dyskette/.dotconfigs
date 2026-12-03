@@ -223,10 +223,13 @@ local function setup_language_servers()
   })
 end
 
---- The language servers in use. Which filetypes start each one is up to
---- vim.lsp.enable(), from its resolved config (nvim-lspconfig's
---- lsp/<server>.lua plus the overrides above). cs and razor are missing on
---- purpose: roslyn.nvim enables its server itself.
+--- The language servers in use, by nvim-lspconfig name. vim.lsp.enable()
+--- starts each on the filetypes of its resolved config (nvim-lspconfig's
+--- lsp/<server>.lua plus the overrides above), and mason-tool-installer
+--- installs the ones mason has a package for (see mason_tool_installer_opts).
+---
+--- cs and razor are missing on purpose: roslyn.nvim enables its server
+--- itself, and is installed by package name.
 local servers = {
   "lua_ls",
   "bashls",
@@ -342,13 +345,48 @@ local function roslyn_init()
   vim.lsp.config("roslyn", { settings = roslyn_settings })
 end
 
+local mason_opts = {
+  registries = {
+    "github:mason-org/mason-registry",
+    -- roslyn, which the main registry does not carry.
+    "github:Crashdummyy/mason-registry",
+  },
+}
+
+--- What mason-tool-installer keeps installed: the package behind every server
+--- in `servers` that mason has one for, and the tools that are not servers.
+--- mason-lspconfig's mapping turns lspconfig names into package names
+--- (lua_ls -> lua-language-server). It is read from mason's registry, so this
+--- runs once the registry is downloaded (see the plugin's config). Servers
+--- without a package (dartls comes with the Dart SDK) are skipped, as
+--- mason-tool-installer errors on a name it cannot find.
+local mason_tool_installer_opts = function()
+  local to_package = require("mason-lspconfig").get_mappings().lspconfig_to_package
+  local language_servers = vim
+    .iter(servers)
+    :map(function(server)
+      return to_package[server]
+    end)
+    :totable()
+
+  local others = {
+    "roslyn", -- c# and razor, enabled by roslyn.nvim rather than `servers`
+    -- formatters, run by conform (plugins/formatting-linting.lua)
+    "stylua",
+    "beautysh",
+    "prettier",
+    "sql-formatter",
+  }
+
+  return { ensure_installed = vim.list_extend(language_servers, others) }
+end
+
 return {
   -- Main LSP configuration plugin
   {
     "neovim/nvim-lspconfig",
     -- Never before the first screen: servers take far longer to initialise
-    -- than this delay, and enable_language_servers() catches up on open
-    -- buffers.
+    -- than this delay, and vim.lsp.enable() catches up on open buffers.
     event = utils.events.LazyFile,
     init = clear_default_lsp_keymaps,
     config = lsp_config,
@@ -395,5 +433,47 @@ return {
       lock_target = true,
     },
     init = roslyn_init,
+  },
+
+  {
+    "williamboman/mason.nvim",
+    -- Loaded as a dependency of nvim-lspconfig (LazyFile) and of
+    -- mason-tool-installer (VeryLazy); it is also what puts mason's bin
+    -- directory on PATH for conform's formatters.
+    cmd = { "Mason", "MasonInstall", "MasonUninstall", "MasonUpdate", "MasonLog" },
+    opts = mason_opts,
+  },
+
+  -- Installs what is missing at every start, after the first screen, as
+  -- kickstart does at startup.
+  {
+    "WhoIsSethDaniel/mason-tool-installer.nvim",
+    event = utils.events.VeryLazy,
+    cmd = {
+      "MasonToolsInstall",
+      "MasonToolsInstallSync",
+      "MasonToolsUpdate",
+      "MasonToolsUpdateSync",
+      "MasonToolsClean",
+    },
+    config = function()
+      -- The package names come from the registry, which a fresh install has
+      -- not downloaded yet: the list is built once it is. With a cached
+      -- registry the callback runs right away.
+      require("mason-registry").refresh(vim.schedule_wrap(function()
+        local installer = require("mason-tool-installer")
+        installer.setup(mason_tool_installer_opts())
+        -- Its own start hook is a VimEnter autocmd, which has already fired
+        -- by VeryLazy, so the check is started here.
+        installer.run_on_start()
+      end))
+    end,
+    dependencies = {
+      { "williamboman/mason.nvim" },
+      -- Only for its lspconfig -> package name mapping. automatic_enable off:
+      -- servers are enabled by enable_language_servers(), after the shim
+      -- rewrite.
+      { "mason-org/mason-lspconfig.nvim", opts = { automatic_enable = false } },
+    },
   },
 }
