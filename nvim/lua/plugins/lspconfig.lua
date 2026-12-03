@@ -223,8 +223,40 @@ local function setup_language_servers()
   })
 end
 
+--- The language servers in use. Which filetypes start each one comes from its
+--- resolved config (nvim-lspconfig's lsp/<server>.lua plus the overrides
+--- above). cs and razor are missing on purpose: roslyn.nvim enables its
+--- server itself.
+local servers = {
+  "lua_ls",
+  "bashls",
+  "powershell_es",
+  "basedpyright",
+  "ruff",
+  "vtsls",
+  "vue_ls",
+  "eslint",
+  "html",
+  "cssls",
+  "jsonls",
+  "yamlls",
+  "lemminx",
+  "taplo",
+  "mpls",
+  "dartls",
+  "rust_analyzer",
+}
+
 -- Enable language servers dynamically based on file type
 local function enable_language_servers()
+  -- Filetype -> servers, built once from the configs' filetypes.
+  local servers_by_filetype = vim.defaulttable()
+  for _, server in ipairs(servers) do
+    for _, ft in ipairs(vim.lsp.config[server] and vim.lsp.config[server].filetypes or {}) do
+      table.insert(servers_by_filetype[ft], server)
+    end
+  end
+
   -- Track which servers have already been enabled
   local enabled_servers = {}
   local group = vim.api.nvim_create_augroup("dyskette_lsp_filetype", { clear = true })
@@ -247,49 +279,9 @@ local function enable_language_servers()
   end
 
   local function enable_for(ft)
-    local server_map = {
-      lua = "lua_ls",
-      sh = "bashls",
-      bash = "bashls",
-      ps1 = "powershell_es",
-      python = { "basedpyright", "ruff" },
-      javascript = "vtsls",
-      typescript = "vtsls",
-      javascriptreact = "vtsls",
-      typescriptreact = "vtsls",
-      vue = { "vtsls", "vue_ls" },
-      html = "html",
-      css = "cssls",
-      scss = "cssls",
-      less = "cssls",
-      json = "jsonls",
-      jsonc = "jsonls",
-      yaml = "yamlls",
-      yml = "yamlls",
-      xml = "lemminx",
-      toml = "taplo",
-      markdown = "mpls",
-      dart = "dartls",
-      rust = "rust_analyzer",
-      -- cs and razor: roslyn.nvim enables its server itself.
-    }
-
-    local servers = server_map[ft]
-    if servers then
-      for _, server in ipairs(type(servers) == "table" and servers or { servers }) do
-        enable(server)
-      end
-
-      -- Also enable eslint for JS/TS files
-      if
-        ft == "javascript"
-        or ft == "typescript"
-        or ft == "javascriptreact"
-        or ft == "typescriptreact"
-        or ft == "vue"
-      then
-        enable("eslint")
-      end
+    -- rawget: looking up a filetype no server has must not add it.
+    for _, server in ipairs(rawget(servers_by_filetype, ft) or {}) do
+      enable(server)
     end
   end
 
