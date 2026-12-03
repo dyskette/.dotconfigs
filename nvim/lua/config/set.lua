@@ -129,6 +129,10 @@ vim.o.splitbelow = true
 -- CursorHold sooner than the default 4 s: gitsigns, LSP document highlights
 vim.o.updatetime = 250
 
+-- Wait 300 ms rather than 1 s for the rest of a mapping, so a key that is also
+-- the start of a longer one (<leader>y before <leader>yl) acts sooner.
+vim.o.timeoutlen = 300
+
 -- :q on a modified buffer asks to save instead of failing
 vim.o.confirm = true
 
