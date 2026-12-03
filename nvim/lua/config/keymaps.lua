@@ -2,6 +2,10 @@ return {
   -- Also check ":help normal-index" and ":help visual-index" for default key mappings
   vanilla = function()
     vim.g.mapleader = " "
+    -- Set before lazy.nvim loads, so plugin specs see it. Backslash rather than
+    -- space: filetype plugins map <localleader> keys, which would otherwise
+    -- collide with the <leader> ones.
+    vim.g.maplocalleader = "\\"
 
     vim.keymap.set({ "n", "x" }, "<leader>y", '"+y', { desc = "Copy to system clipboard" })
     vim.keymap.set({ "n", "x" }, "<leader>p", '"+p', { desc = "Paste from system clipboard" })
