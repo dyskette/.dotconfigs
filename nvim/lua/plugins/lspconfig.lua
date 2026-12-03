@@ -220,18 +220,9 @@ local function setup_language_servers()
     root_markers = { ".eslintrc.js", ".eslintrc.json", "eslint.config.js" },
   }
 
-  -- Vue Language Server (using vue_ls instead of deprecated volar)
-  vim.lsp.config.vue_ls = {
-    cmd = { "vue-language-server", "--stdio" },
-    filetypes = { "vue" },
-    root_markers = { "package.json", "vue.config.js", "nuxt.config.js" },
-    init_options = {
-      typescript = {
-        -- Path to TypeScript SDK for Vue TypeScript support
-        tsdk = vim.fn.expand("$MASON/packages/typescript-language-server/node_modules/typescript/lib"),
-      },
-    },
-  }
+  -- Vue Language Server: nvim-lspconfig's lsp/vue_ls.lua is used as is. Since
+  -- v3 it only handles templates/CSS and forwards TypeScript requests to vtsls,
+  -- which loads @vue/typescript-plugin (configured above), so it needs no tsdk.
 
   -- Web Technologies
   -- ===============
