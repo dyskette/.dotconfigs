@@ -14,6 +14,12 @@ The major version is pinned (steps.psd1). Within it, the installed psql version
 is compared with 'winget show' and the installer re-runs when a newer build
 exists; otherwise nothing happens.
 
+Once psql is installed the package also gets a winget pin. winget does not
+remember the install-time --override, so 'winget upgrade --all' would re-run
+the EDB installer with its default components and add the server, pgAdmin and
+StackBuilder. A plain (non-blocking) pin keeps it out of 'upgrade --all' but
+still lets this script's explicit 'winget install --id' upgrade it.
+
 Troubleshooting: a VPN that answers DNS itself and tunnels broad public ranges
 can break the download. get.enterprisedb.com is on CloudFront, the VPN's
 resolver may return an edge address inside a tunnelled range (seen with
@@ -63,6 +69,32 @@ function Get-AvailablePsqlVersion {
     return $null
 }
 
+<#
+.SYNOPSIS
+Pins the package so 'winget upgrade --all' skips it. $true when the pin exists afterwards.
+
+.DESCRIPTION
+'pin list' is checked first so a re-run does not rewrite an existing pin.
+#>
+function Set-PsqlPin {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Internal helper of an unattended step script; the step itself is the unit of confirmation.')]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    $list = Invoke-Native -FilePath winget -Quiet -NoThrow -Arguments @(
+        'pin', 'list', '--exact', '--id', $packageId, '--accept-source-agreements', '--disable-interactivity')
+    if ($list.Succeeded -and ($list.Output -match [regex]::Escape($packageId))) { return $true }
+
+    Write-Action "Pinning $packageId so 'winget upgrade --all' does not reinstall it with the server..."
+    $add = Invoke-Native -FilePath winget -Quiet -NoThrow -Arguments @(
+        'pin', 'add', '--exact', '--id', $packageId, '--accept-source-agreements', '--disable-interactivity')
+    return $add.Succeeded
+}
+
+$pinWarning = " Could not pin $packageId; 'winget upgrade --all' would reinstall it with the server. Run: winget pin add --exact --id $packageId"
+
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     return New-StepResult Failed 'winget is not on PATH.'
 }
@@ -75,6 +107,9 @@ if ($installed -and -not $available) {
 }
 if ($installed -and $installed -ge $available) {
     [void](Add-PathEntry -Path $pgBin)
+    if (-not (Set-PsqlPin)) {
+        return New-StepResult Partial "psql $installed is up to date.$pinWarning" -Data @{ Version = "$installed" }
+    }
     return New-StepResult Skipped "psql $installed is up to date." -Data @{ Version = "$installed" }
 }
 
@@ -117,4 +152,8 @@ if (-not $now) {
 Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue # safe: private log dir from New-WorkDirectory, not needed after success
 
 $from = if ($installed) { " (was $installed)" } else { '' }
-return New-StepResult Success "psql $now installed$from." -Data @{ Version = "$now"; Previous = "$installed" }
+$data = @{ Version = "$now"; Previous = "$installed" }
+if (-not (Set-PsqlPin)) {
+    return New-StepResult Partial "psql $now installed$from.$pinWarning" -Data $data
+}
+return New-StepResult Success "psql $now installed$from." -Data $data

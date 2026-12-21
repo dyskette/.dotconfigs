@@ -134,6 +134,8 @@ Describe 'Install-Psql.ps1' {
         Mock Test-Path { [bool]$env:DOTCONFIGS_TEST_PSQL } -ParameterFilter { $LiteralPath -like '*\psql.exe' }
         Mock Invoke-Native { Get-NativeResult @("psql (PostgreSQL) $env:DOTCONFIGS_TEST_PSQL") } -ParameterFilter { $Arguments -contains '--version' }
         Mock Invoke-Native { Get-NativeResult @('Found PostgreSQL 18 [PostgreSQL.PostgreSQL.18]', "Version: $env:DOTCONFIGS_TEST_WINGET") } -ParameterFilter { $Arguments[0] -eq 'show' }
+        Mock Invoke-Native { Get-NativeResult @('There are no pins configured.') } -ParameterFilter { $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'list' }
+        Mock Invoke-Native { Get-NativeResult @('Pin added successfully') } -ParameterFilter { $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'add' }
         Mock Invoke-Winget { $env:DOTCONFIGS_TEST_PSQL = ($env:DOTCONFIGS_TEST_WINGET -split '-')[0]; 0 }
         Mock Test-IsAdministrator { $true }
         Mock Add-PathEntry { $true }
@@ -141,10 +143,26 @@ Describe 'Install-Psql.ps1' {
 
     AfterEach { Clear-TestVariable }
 
-    It 'skips when the installed psql matches winget' {
+    It 'skips when the installed psql matches winget, pinning the package' {
         (Invoke-StepScript 'Install-Psql.ps1' $parameters).Status | Should -Be 'Skipped'
         Should -Invoke Invoke-Winget -Times 0 -Exactly
         Should -Invoke Add-PathEntry -Times 1 -Exactly
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter {
+            $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'add' -and $Arguments -contains 'PostgreSQL.PostgreSQL.18' -and $Arguments -notcontains '--blocking'
+        }
+    }
+
+    It 'leaves an existing pin alone' {
+        Mock Invoke-Native { Get-NativeResult @('Name Id Version Source Pin type', 'PostgreSQL 18 PostgreSQL.PostgreSQL.18 18.6-5 winget Pinning') } -ParameterFilter { $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'list' }
+        (Invoke-StepScript 'Install-Psql.ps1' $parameters).Status | Should -Be 'Skipped'
+        Should -Invoke Invoke-Native -Times 0 -Exactly -ParameterFilter { $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'add' }
+    }
+
+    It 'reports Partial when the pin cannot be added' {
+        Mock Invoke-Native { Get-NativeResult @('error') -ExitCode 1 } -ParameterFilter { $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'add' }
+        $result = Invoke-StepScript 'Install-Psql.ps1' $parameters
+        $result.Status | Should -Be 'Partial'
+        $result.Message | Should -BeLike '*winget pin add --exact --id PostgreSQL.PostgreSQL.18*'
     }
 
     It 'upgrades when winget has a newer build, keeping the client-only override' {
@@ -162,6 +180,7 @@ Describe 'Install-Psql.ps1' {
         $env:DOTCONFIGS_TEST_PSQL = ''
         (Invoke-StepScript 'Install-Psql.ps1' $parameters).Status | Should -Be 'Success'
         Should -Invoke Invoke-Winget -Times 1 -Exactly
+        Should -Invoke Invoke-Native -Times 1 -Exactly -ParameterFilter { $Arguments[0] -eq 'pin' -and $Arguments[1] -eq 'add' }
     }
 
     It 'refuses to install without Administrator' {
