@@ -49,6 +49,12 @@ run = "shell --block lazygit"
 desc = "lazygit"
 
 [[mgr.prepend_keymap]]
+# Asks the session's nvim (nvim tab) for its current file.
+on = ["g", "n"]
+run = "plugin nvim-reveal"
+desc = "Go to the file nvim is showing"
+
+[[mgr.prepend_keymap]]
 on = ["g", "."]
 run = "cd ~/.dotconfigs"
 desc = "Go to ~/.dotconfigs"

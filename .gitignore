@@ -18,6 +18,7 @@ opencode/service.json
 yazi/plugins/*
 !yazi/plugins/nvim-diag.yazi/
 !yazi/plugins/eza-tree.yazi/
+!yazi/plugins/nvim-reveal.yazi/
 
 # Build output of windows/pwsh-shim; Install-PwshShim.ps1 builds it elsewhere.
 windows/pwsh-shim/target/
