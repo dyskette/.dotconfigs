@@ -89,7 +89,7 @@ local function setup_language_servers()
   -- the scripts are signed). If a policy ever blocks them, put back a cmd with
   -- -ExecutionPolicy Bypass.
   vim.lsp.config("powershell_es", {
-    bundle_path = vim.fn.expand("$MASON/packages/powershell-editor-services/PowerShellEditorServices"),
+    bundle_path = vim.fn.expand("$MASON/packages/powershell-editor-services"),
     settings = {
       powershell = {
         codeFormatting = { preset = "OTBS" },
