@@ -21,20 +21,26 @@ function M.resize(key)
     return vim.fn.winnr(neighbour) ~= vim.fn.winnr()
   end
 
-  local delta
+  -- The anchor is the edge that stays put: the one opposite the divider
+  -- being moved, so only that divider's two windows change size.
+  local delta, anchor
   if has(after) then
     delta = towards_after and 1 or -1 -- the divider after this window
+    anchor = vertical[key] and "left" or "top"
   elseif has(before) then
     delta = towards_after and -1 or 1 -- the divider before it
+    anchor = vertical[key] and "right" or "bottom"
   else
     return
   end
 
   local win = vim.api.nvim_get_current_win()
   if vertical[key] then
-    vim.api.nvim_win_set_width(win, math.max(1, vim.api.nvim_win_get_width(win) + delta * RESIZE_COLUMNS))
+    local width = math.max(1, vim.api.nvim_win_get_width(win) + delta * RESIZE_COLUMNS)
+    vim.api.nvim_win_resize(win, width, -1, { anchor = anchor })
   else
-    vim.api.nvim_win_set_height(win, math.max(1, vim.api.nvim_win_get_height(win) + delta * RESIZE_ROWS))
+    local height = math.max(1, vim.api.nvim_win_get_height(win) + delta * RESIZE_ROWS)
+    vim.api.nvim_win_resize(win, -1, height, { anchor = anchor })
   end
 end
 

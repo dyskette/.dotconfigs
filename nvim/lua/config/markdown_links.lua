@@ -53,7 +53,7 @@ local function follow_link()
   vim.cmd("normal! m'") -- add to the jumplist so <C-o> returns here
 
   if file ~= "" then
-    file = vim.fs.normalize(vim.uri_decode(file))
+    file = vim.fs.normalize(vim.uri.decode(file))
     if vim.fn.isabsolutepath(file) == 0 then
       file = vim.fs.joinpath(vim.fn.expand("%:p:h"), file)
     end
