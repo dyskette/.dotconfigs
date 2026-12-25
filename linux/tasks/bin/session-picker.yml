@@ -2,13 +2,14 @@
 # The session picker (zellij/session-picker), a Zellij plugin. Built like on
 # Windows (windows/language-tools.jsonc): cargo install for wasm32-wasip1
 # into ~/.local/share/zellij/bin, where zellij/config.kdl loads it from.
-# Needs rust.yml first, so not on Fedora Silverblue either.
+# Needs rust.yml first, and on Fedora Silverblue zig.yml too: the
+# dependencies' build scripts are native and link with its `cc`.
 #
 # Every run, as zj-edit.yml: cargo only rebuilds what changed, and "changed"
 # means it compiled. On stable, as zj-edit.yml, whatever the default
 # toolchain is.
 - name: session-picker | Install from this repository with cargo
-  when: is_ubuntu or is_fedora
+  when: is_ubuntu or is_fedora or is_fedora_silverblue
   block:
     - name: session-picker | Add the wasm32-wasip1 target
       ansible.builtin.command:

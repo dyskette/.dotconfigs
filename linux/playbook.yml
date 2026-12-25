@@ -137,14 +137,15 @@
       tags: [bin, aspire]
     - import_tasks: tasks/bin/vscode-cli.yml
       tags: [bin, vscode-cli]
+    # Before the Rust crates: on Fedora Silverblue its `cc` is their linker.
+    - import_tasks: tasks/bin/zig.yml
+      tags: [bin, zig]
     - import_tasks: tasks/bin/rust.yml
       tags: [bin, rust]
     - import_tasks: tasks/bin/zj-edit.yml
       tags: [bin, zj-edit]
     - import_tasks: tasks/bin/session-picker.yml
       tags: [bin, session-picker]
-    - import_tasks: tasks/bin/zig.yml
-      tags: [bin, zig]
     - import_tasks: tasks/bin/opencode.yml
       tags: [bin, opencode]
 

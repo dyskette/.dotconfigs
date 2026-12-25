@@ -1,10 +1,11 @@
 ---
 # rustup installs to ~/.cargo, which bash/bashrc.d/rust.sh puts on PATH, and
 # matches the Rustlang.Rustup winget package on Windows. Distro rustc/cargo
-# packages lag behind (Ubuntu 24.04 ships 1.75). Not on Fedora Silverblue,
-# which is kept free of development toolchains.
+# packages lag behind (Ubuntu 24.04 ships 1.75). On Fedora Silverblue too:
+# rustup lives in the home folder, so nothing is layered on the host, and
+# the linker is Zig's `cc` (zig.yml, which the playbook runs first).
 - name: Rust | Install with rustup
-  when: is_ubuntu or is_fedora
+  when: is_ubuntu or is_fedora or is_fedora_silverblue
   block:
     - name: Rust | Check if rustup is already installed
       ansible.builtin.stat:
