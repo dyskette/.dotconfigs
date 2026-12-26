@@ -79,7 +79,7 @@ local function setup_language_servers()
 
   -- Only what differs from nvim-lspconfig's lsp/<server>.lua is set here; its
   -- cmd, filetypes and root detection are used as they are. lua_ls, bashls,
-  -- cssls, html, eslint, lemminx, taplo, dartls and rust_analyzer need nothing
+  -- cssls, html, eslint, lemminx, tombi, dartls and rust_analyzer need nothing
   -- else, so they have no entry. A server whose cmd is a plain list still
   -- starts without mason's Windows shim (enable_language_servers).
 
@@ -244,7 +244,7 @@ local servers = {
   "jsonls",
   "yamlls",
   "lemminx",
-  "taplo",
+  "tombi",
   "mpls",
   "dartls",
   "rust_analyzer",
