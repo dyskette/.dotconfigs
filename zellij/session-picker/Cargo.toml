@@ -13,17 +13,17 @@ name = "session-picker"
 path = "src/main.rs"
 
 [dependencies]
-# Same version as Zellij itself: the plugin API follows Zellij's releases.
-zellij-tile = "0.46.0"
 # projects.jsonc: JSON with comments, straight into serde types.
 jsonc-parser = { version = "0.34", features = ["serde"] }
-serde = { version = "1", features = ["derive"] }
 # Filtering: fzf's algorithm and query syntax ('exact, ^start, end$, !not;
 # not | for or). Single-threaded, unlike nucleo, which wasm cannot run.
 nucleo-matcher = "0.3"
+serde = { version = "1", features = ["derive"] }
+# Same version as Zellij itself: the plugin API follows Zellij's releases.
+zellij-tile = "0.46.0"
 
 [profile.release]
 opt-level = "s"
+strip = true
 lto = true
 codegen-units = 1
-strip = true

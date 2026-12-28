@@ -62,7 +62,7 @@ cand = { fg = "#3AA99F", bold = true }
 rest = { fg = "#3AA99F", italic = true }
 desc = { fg = "#575653" }
 separator = " "
-separator_style = { }
+separator_style = {}
 
 [confirm]
 border = { fg = "#403E3C" }
@@ -127,7 +127,7 @@ rules = [
 
   { url = "*/", fg = "#CECDC3" },
   { url = "*", is = "exec", fg = "#879A39" },
-  { url = "*", fg = "#878580" }
+  { url = "*", fg = "#878580" },
 ]
 
 [icon]
@@ -145,7 +145,7 @@ dirs = [
   { name = "Music", text = "", fg = "#3AA99F" },
   { name = "Pictures", text = "", fg = "#3AA99F" },
   { name = "Public", text = "", fg = "#3AA99F" },
-  { name = "Videos", text = "", fg = "#3AA99F" }
+  { name = "Videos", text = "", fg = "#3AA99F" },
 ]
 conds = [
   { if = "orphan", text = "", fg = "#575653" },
@@ -159,5 +159,5 @@ conds = [
 
   { if = "dir", text = "", fg = "#3AA99F" },
   { if = "exec", text = "", fg = "#879A39" },
-  { if = "!dir", text = "", fg = "#878580" }
+  { if = "!dir", text = "", fg = "#878580" },
 ]
