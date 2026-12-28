@@ -1,7 +1,10 @@
 local yazi_diagnostics = require("config.yazi_diagnostics")
 local terminals = require("config.terminals")
 
-local oil_opts = {}
+local oil_opts = {
+  -- Directories open in yazi (open_for_directories below), not oil.
+  default_file_explorer = false,
+}
 
 --- Lay the yazi window out like the toggleterm floats (lazygit, the shell):
 --- same border, size, position, centred title, and a border drawn in Normal
